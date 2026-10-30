@@ -162,7 +162,7 @@ function main() {
     zones.push(zone);
   }
   const loopCount = zones.filter((z) => z.loopEnd).length;
-  kit.voices[slot] = { voice: 'sample', name: arg('voice-name', presets[pi].name), gain: Number(arg('gain', 1)), loop: loopCount > zones.length / 2, zones };
+  kit.voices[slot] = { voice: 'sample', name: arg('voice-name', presets[pi].name), ...(arg('attack') != null ? { attack: Number(arg('attack')) } : {}), ...(arg('release') != null ? { release: Number(arg('release')) } : {}), gain: Number(arg('gain', 1)), loop: loopCount > zones.length / 2, zones };
   fs.writeFileSync(kitFile, JSON.stringify(kit, null, 2) + '\n');
   console.log(`${presets[pi].name}: ${zones.length} recording(s), ${loopCount} looped -> soundkits/${kitId}/ (${slot})`);
   for (const z of zones) console.log(`  keys ${z.lo}-${z.hi} root ${z.root}${z.loopEnd ? ` loop ${z.loopStart}-${z.loopEnd}s` : ' one-shot'}  ${z.file}`);

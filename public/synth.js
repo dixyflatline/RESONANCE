@@ -767,6 +767,8 @@
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   function sampleNote(ctx, dest, { t, d, n, gain, pan = 0, sample, attack, release, detune = 0, vib = 0 }) {
     if (!sample) return;
+    if (attack == null && sample.attack != null) attack = sample.attack; /* a voice's own envelope from the kit (choirs swell in, leads speak at once) */
+    if (release == null && sample.release != null) release = sample.release;
     /* the recording for this key: a kit's key zones (each its own recording, root note and loop points), or the one recording */
     const zs = sample.zones, z = zs ? (zs.find((q) => q.buf && q.lo <= n && n <= q.hi) || zs.filter((q) => q.buf).sort((p, q) => Math.abs(n - p.root) - Math.abs(n - q.root))[0]) : sample.buf ? sample : null;
     if (!z || !z.buf) return;

@@ -633,7 +633,7 @@
           buf = await ctx.decodeAudioData(await res.arrayBuffer());
         } else {
           const samples = def.synth === 'beats' ? await loadVoices(def) : undefined;
-          const voiceSample = def.voice === 'sample' && def.voiceZones ? { zones: await Promise.all(def.voiceZones.map(async (z) => ({ ...z, buf: await oneShot(z.url) }))), gain: def.voiceGain, loop: def.voiceLoop } : def.voice === 'sample' && def.voiceUrl ? { buf: await oneShot(def.voiceUrl), root: def.voiceRoot, gain: def.voiceGain, loop: def.voiceLoop } : undefined; /* a kit's recorded voice */
+          const voiceSample = def.voice === 'sample' && def.voiceZones ? { zones: await Promise.all(def.voiceZones.map(async (z) => ({ ...z, buf: await oneShot(z.url) }))), gain: def.voiceGain, loop: def.voiceLoop, attack: def.voiceAttack, release: def.voiceRelease } : def.voice === 'sample' && def.voiceUrl ? { buf: await oneShot(def.voiceUrl), root: def.voiceRoot, gain: def.voiceGain, loop: def.voiceLoop, attack: def.voiceAttack, release: def.voiceRelease } : undefined; /* a kit's recorded voice */
           buf = await ResonanceSynth.renderStem({
             voice: def.voice, voiceSample, tpl: def.tpl, rules: def.rules, follow: !!def.follow, with: { bass: cfg.stems.some((x) => x.synth === 'mbass'), sub: cfg.stems.some((x) => x.synth === 'sub') }, samples, pattern: def.synth === 'beats' ? { voices: def.voices, tiers: def.tiers, steps: def.steps } : undefined,
             synth: def.synth, id: def.id, sampleRate: ctx.sampleRate, tempo,
