@@ -772,9 +772,9 @@
     /* the recording for this key: a kit's key zones (each its own recording, root note and loop points), or the one recording */
     const zs = sample.zones, z = zs ? (zs.find((q) => q.buf && q.lo <= n && n <= q.hi) || zs.filter((q) => q.buf).sort((p, q) => Math.abs(n - p.root) - Math.abs(n - q.root))[0]) : sample.buf ? sample : null;
     if (!z || !z.buf) return;
-    const rate = Math.pow(2, (n - (z.root ?? 60)) / 12), natural = z.buf.duration / rate, hasLoop = z.loopEnd > (z.loopStart || 0), looping = hasLoop || (sample.loop && !zs);
+    const rate = Math.pow(2, (n - (z.root ?? 60)) / 12), natural = z.buf.duration / rate, hasLoop = z.loopEnd > (z.loopStart || 0), keys = sample.feel === 'keys', looping = !keys && (hasLoop || (sample.loop && !zs)); /* an electric piano rings out and decays by itself, like a plucked string: its recording is played through, never looped */
     const shaped = attack != null || release != null; /* a played note with its own swell and tail (see mchords), else the short fade of a plain event */
-    const len = shaped ? (looping ? d : Math.min(natural, d)) : looping ? Math.max(d, 0.2) : Math.min(natural, Math.max(d * 1.5, 1.2));
+    const len = shaped ? (looping ? d : Math.min(natural - (keys ? 0.05 : 0), d)) : looping ? Math.max(d, 0.2) : Math.min(natural, Math.max(d * 1.5, 1.2));
     rec(ctx, t, Math.min(d, len), n);
     const src = ctx.createBufferSource(); src.buffer = z.buf; src.playbackRate.value = rate; if (detune) src.detune.value = detune;
     if (vib > 0) { /* a slow, late vibrato (strings and voices): it comes in after the note has bloomed */
@@ -1395,8 +1395,12 @@
         const lv = [0, 1, 0, 2][i]; if (!m.want(lv)) return;
         const pan = (i - 1.5) * 0.35, base = { n: m.root + n, pan, lv, sus: true };
         if (voice === 'pad') evs.push({ ...base, t, d: seg, gain: 0.05 / LEVEL.pad });
-        else for (let b = 0; b < Math.round(seg / m.bar); b++) evs.push({ ...base, t: t + b * m.bar, d: m.bar, gain: voice === 'bell' ? 0.09 / LEVEL.bell : 0.1 });
+        else for (let b = 0; b < Math.round(seg / m.bar); b++) evs.push({ ...base, t: t + b * m.bar, d: m.bar, gain: voice === 'bell' ? 0.09 / LEVEL.bell : 0.1, soft: b > 0 });
       }));
+      if (voice === 'sample' && feel === 'keys') { /* played, not programmed: the chord is rolled upward a little, every key has its own touch, and the re-strike on later bars is lighter */
+        const rr = mulberry32(hash(`${m.seed}:keys`)); let lastT = -1, k = 0;
+        for (const e of [...evs].sort((a, b) => a.t - b.t || a.n - b.n)) { if (Math.abs(e.t - lastT) > 0.01) { k = 0; lastT = e.t; } e.t += k * (0.012 + rr() * 0.024); k++; e.gain *= (e.soft ? 0.78 : 1) * (0.86 + rr() * 0.26); }
+      }
       playEvents(ctx, f, m, voice, evs);
     },
 
