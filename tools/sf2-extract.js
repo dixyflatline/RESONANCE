@@ -8,6 +8,7 @@
 // <slot> to soundkits/<kit-id>/kit.json (created when missing). The voice is a set of key zones: each zone is one recording that plays a range of keys
 // (repitched from its root note), with the soundfont's loop points when the recording sustains. Other slots of the kit are left as they are.
 //
+// Each recording's pitch is checked on the audio (the looped part) and its root note corrected when it is more than 6 cents off (--tune no switches that off).
 // Only what the engine uses is read: key and velocity ranges, root key, tuning, loop points and loop mode. The soundfont's own envelopes and filters are
 // not applied (the engine gives every note its own short fade). Stereo samples are written as the left channel only.
 // Licence: the extracted WAVs are your purchased samples. soundkits/sf-*/ is git-ignored on purpose; do not publish them.
@@ -99,6 +100,21 @@ function flatten(zones, vel = 96) {
   return out;
 }
 
+// ---------- tuning check ----------
+/** The tuning error, in cents, of what the engine will actually play for this zone (the looped part, or the start of a one-shot) against its root note:
+ *  positive = it sounds higher than the root says. Measured on the audio itself, because a short loop that does not hold a whole number of cycles plays a little off pitch. */
+function tuningError(smpl, z) {
+  const rate = z.sh.rate, f0 = 440 * Math.pow(2, (z.root - 69) / 12); if (f0 * 2.2 > rate) return 0;
+  const n0 = z.start, len = z.end - z.start, at = (i) => smpl.readInt16LE((n0 + i) * 2) / 32768, N = Math.min(Math.round(rate * 0.5), 20000), x = new Float32Array(N);
+  if (z.looped && z.loopEnd - z.loopStart > 8) { const a = z.loopStart, l = z.loopEnd - z.loopStart; for (let i = 0; i < N; i++) x[i] = at(a + (i % l)); }
+  else { const a = Math.min(Math.round(rate * 0.05), Math.max(0, len - N)); for (let i = 0; i < N && a + i < len; i++) x[i] = at(a + i); }
+  const mag = (f) => { let re = 0, im = 0; for (let i = 0; i < N; i++) { const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N), a = 2 * Math.PI * f * i / rate; re += x[i] * w * Math.cos(a); im += x[i] * w * Math.sin(a); } return Math.hypot(re, im); };
+  let best = -1, bc = 0;
+  for (let c = -100; c <= 100; c += 4) { const f = f0 * Math.pow(2, c / 1200); let m = mag(f); if (f * 2 < rate / 2) m += 0.6 * mag(2 * f); if (f * 3 < rate / 2) m += 0.4 * mag(3 * f); if (m > best) { best = m; bc = c; } }
+  for (let c = bc - 3; c <= bc + 3; c += 1) { const f = f0 * Math.pow(2, c / 1200); let m = mag(f); if (f * 2 < rate / 2) m += 0.6 * mag(2 * f); if (f * 3 < rate / 2) m += 0.4 * mag(3 * f); if (m > best) { best = m; bc = c; } }
+  return bc;
+}
+
 // ---------- WAV writer ----------
 function wavOf(smpl, start, end, rate) {
   const n = end - start, buf = Buffer.alloc(44 + n * 2);
@@ -139,8 +155,10 @@ function main() {
     const name = id + '.wav';
     if (!done.has(name)) { fs.writeFileSync(path.join(dir, name), wavOf(sf.smpl, z.start, z.end, z.sh.rate)); done.set(name, true); }
     const looped = loopMode === 'yes' ? z.looped : loopMode === 'no' ? false : z.looped;
-    const zone = { file: name, root: Math.round(z.root * 1000) / 1000, lo, hi };
-    if (looped) { zone.loopStart = Math.round(z.loopStart / z.sh.rate * 10000) / 10000; zone.loopEnd = Math.round(z.loopEnd / z.sh.rate * 10000) / 10000; }
+    let root = z.root;
+    if (arg('tune', 'auto') !== 'no') { const err = tuningError(sf.smpl, { ...z, looped: looped }); if (process.argv.includes('--verbose')) console.log('  tuning', z.sh.name, 'root', z.root, 'err', err, 'looped', looped, 'rate', z.sh.rate, 'loop', z.loopStart, z.loopEnd); if (Math.abs(err) >= 6) root += err / 100; } /* the root note the recording really sounds at */
+    const zone = { file: name, root: Math.round(root * 1000) / 1000, lo, hi };
+    if (looped) { zone.loopStart = z.loopStart / z.sh.rate; zone.loopEnd = z.loopEnd / z.sh.rate; /* full precision: a short loop rounded to 0.1 ms plays several cents out of tune */ }
     zones.push(zone);
   }
   const loopCount = zones.filter((z) => z.loopEnd).length;
