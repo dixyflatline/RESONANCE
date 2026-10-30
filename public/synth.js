@@ -840,7 +840,7 @@
      - each chord is rolled bottom to top, a few tens of ms apart, with a little timing jitter (a hand, not a grid);
      - every note has its own level (inner voices a little softer), its own few cents of tuning drift, a slow swell and a long release;
      - a slow, late vibrato on top. Seeded, so a regenerate with the same seed plays the same part. */
-  function humanChords(m, evs) {
+  function humanChords(m, evs, feel) { /* feel: 'strings' (the default: swell, late vibrato), 'pad' (a synth pad: slower swell, no vibrato), 'organ' (speaks at once, short release, no vibrato) */
     const rr = mulberry32(hash(`${m.seed}:humanchords`)), chords = [];
     m.forProg((chord, t, seg, i, cnt) => chords.push({ t, seg, notes: chord.slice(0, 4).map((n, k) => ({ n: m.root + n, lv: [0, 1, 0, 2][k] })) }));
     const runs = []; /* one run per pitch: from the chord where it starts to the last chord of an unbroken stretch that holds it */
@@ -857,7 +857,9 @@
         const t = Math.max(0, r.t0 - lead + onset), d = r.t1 - t + 0.25 + rr() * 0.4;
         const inner = r.n === lo ? 1 : 0.82 + rr() * 0.12;
         evs.push({ n: r.n, t, d, pan: clamp((k - (here.length - 1) / 2) * 0.32 + (rr() - 0.5) * 0.1, -0.7, 0.7), lv: r.lv, sus: true, gain: 0.1 * inner * (0.85 + rr() * 0.3),
-          attack: 0.45 + rr() * 0.5, release: 1.4 + rr() * 1.0, detune: (rr() - 0.5) * 9, vib: 3 + rr() * 3 });
+          ...(feel === 'organ' ? { attack: 0.015 + rr() * 0.02, release: 0.14 + rr() * 0.1, detune: (rr() - 0.5) * 4, vib: 0 }
+            : feel === 'pad' ? { attack: 0.8 + rr() * 0.7, release: 1.8 + rr() * 1.0, detune: (rr() - 0.5) * 7, vib: 0 }
+            : { attack: 0.45 + rr() * 0.5, release: 1.4 + rr() * 1.0, detune: (rr() - 0.5) * 9, vib: 3 + rr() * 3 }) });
       });
     });
   }
@@ -1384,9 +1386,10 @@
       /* Complexity: layer 0 holds the chord's 1st and 3rd listed tones, layer 1 adds the 2nd, layer 2 the 4th (a fuller chord as X rises).
          A pad holds each chord for its whole length; the other voices strike it again on every bar line. */
       const evs = [];
-      if (voice === 'sample' && m.rules.humanize !== false) { /* played, not programmed: see humanChords */
-        lfo(ctx, f.frequency, { L: m.L, cycles: 2, depth: 1300 }); f.frequency.value = 3800;
-        humanChords(m, evs); playEvents(ctx, f, m, voice, evs); return;
+      const feel = m.sample && m.sample.feel; /* 'keys' (electric piano...): struck again on each bar, not held */
+      if (voice === 'sample' && m.rules.humanize !== false && feel !== 'keys') { /* played, not programmed: see humanChords */
+        lfo(ctx, f.frequency, { L: m.L, cycles: 2, depth: 1300 }); f.frequency.value = feel === 'organ' ? 7000 : 3800;
+        humanChords(m, evs, feel); playEvents(ctx, f, m, voice, evs); return;
       }
       m.forProg((chord, t, seg) => chord.slice(0, 4).forEach((n, i) => {
         const lv = [0, 1, 0, 2][i]; if (!m.want(lv)) return;
