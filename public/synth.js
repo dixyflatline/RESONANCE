@@ -82,8 +82,14 @@
   // tone or tritone away from D or A is a clash too. A note is lifted by octaves until it fits, or dropped.
   const PRIORITY = ['drone', 'pulse', 'sub', 'pad', 'atmos', 'arp', 'melody'];
   const LOW = 55;
+  // Roughness in Hz: two tones beat when they are closer than about a third of a critical band, and the band is wide in the bass (a second at D2 is
+  // mud, the same second at E6 is a shimmer). This is what the ear hears, so it is the test used to keep parts from rubbing.
+  const hzOf = (n) => 440 * Math.pow(2, (n - 69) / 12);
+  const cbwOf = (f) => 25 + 75 * Math.pow(1 + 1.4 * Math.pow(f / 1000, 2), 0.69);
+  const rubs = (a, b, band = 0.33) => { if (a === b) return false; const fa = hzOf(a), fb = hzOf(b), r = Math.abs(fa - fb) / cbwOf((fa + fb) / 2); return r > 0.03 && r < band; };
+  const clearOf = (n, list) => !list.some((h) => h !== n && (Math.abs(n - h) <= 2 || rubs(n, h)));
   const conflict = (m, h, shield) => {
-    const d = Math.abs(m - h); if (!d) return false; if (d <= 2) return true;
+    const d = Math.abs(m - h); if (!d) return false; if (d <= 2 || rubs(m, h)) return true;
     const ic = d % 12;
     if (m < LOW && h < LOW && ic !== 0 && ic !== 7) return true;
     return !!shield && d < 20 && [1, 2, 6, 10, 11].includes(ic);
@@ -93,6 +99,17 @@
     if (shield.some((h) => conflict(m, h, true))) return true;
     return soft.some((h) => h !== m && conflict(m, h, false));
   };
+  // The Shimmer's notes for one chord (the Bells read them too, so the two never sit a semitone apart): each note must not rub with the arp's notes
+  // or the notes already placed; otherwise it moves an octave or is left out. [{ sn: midi or null, lv: complexity layer, up }]
+  function shimmerSet(m, chord, ci) {
+    const arpT = (m.plan.arp && m.plan.arp[ci]) || [], placed = [...arpT, ...arpT.map((x) => x + 12)], out = []; /* (the arp now and then plays a tone an octave up) */
+    for (const [n, lv, up] of [[chord[1], 0, 0], [chord[2], 1, 0], [chord[4] ?? chord[3], 2, 0], [chord[1], 2, 12]]) {
+      let sn = m.plan.fit(m.root + (m.custom ? 12 : 24) + n + up, ci);
+      if (sn !== null && m.rules.upperRub && !clearOf(sn, placed)) sn = [sn + 12, sn - 12].find((x) => clearOf(x, placed) && m.plan.okAbove(x, ci)) ?? null;
+      out.push({ sn, lv, up }); if (sn !== null) placed.push(sn);
+    }
+    return out;
+  }
   const place = (m0, shield, soft) => { for (let k = 0; k < 3; k++) if (!blocked(m0 + 12 * k, shield, soft)) return m0 + 12 * k; return null; };
 
   // The Sub's long, spare, blooming line. segs = [{ base: start in beats, W: length in beats, a0, a1: ladder indices of its anchor notes }].
@@ -748,15 +765,27 @@
   const LEVEL = { pluck: 1, bell: 0.45, pad: 0.3, sub: 1, sample: 1 };
   const MONO_GAIN = { glide: 0.1, acid: 0.075 }; /* the level of a mono line whose events have gain 0.3 */
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-  function sampleNote(ctx, dest, { t, d, n, gain, pan = 0, sample }) {
-    if (!sample || !sample.buf) return;
-    const rate = Math.pow(2, (n - (sample.root ?? 60)) / 12), natural = sample.buf.duration / rate;
-    const len = sample.loop ? Math.max(d, 0.2) : Math.min(natural, Math.max(d * 1.5, 1.2));
+  function sampleNote(ctx, dest, { t, d, n, gain, pan = 0, sample, attack, release, detune = 0, vib = 0 }) {
+    if (!sample) return;
+    /* the recording for this key: a kit's key zones (each its own recording, root note and loop points), or the one recording */
+    const zs = sample.zones, z = zs ? (zs.find((q) => q.buf && q.lo <= n && n <= q.hi) || zs.filter((q) => q.buf).sort((p, q) => Math.abs(n - p.root) - Math.abs(n - q.root))[0]) : sample.buf ? sample : null;
+    if (!z || !z.buf) return;
+    const rate = Math.pow(2, (n - (z.root ?? 60)) / 12), natural = z.buf.duration / rate, hasLoop = z.loopEnd > (z.loopStart || 0), looping = hasLoop || (sample.loop && !zs);
+    const shaped = attack != null || release != null; /* a played note with its own swell and tail (see mchords), else the short fade of a plain event */
+    const len = shaped ? (looping ? d : Math.min(natural, d)) : looping ? Math.max(d, 0.2) : Math.min(natural, Math.max(d * 1.5, 1.2));
     rec(ctx, t, Math.min(d, len), n);
-    const src = ctx.createBufferSource(); src.buffer = sample.buf; src.playbackRate.value = rate;
-    if (sample.loop) { src.loop = true; src.loopStart = 0; src.loopEnd = sample.buf.duration; }
-    const g = ctx.createGain(), peak = gain * (sample.gain ?? 1), rel = Math.min(0.4, len * 0.3), endT = t + len;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.004); g.gain.setValueAtTime(peak, Math.max(t + 0.01, endT - rel)); g.gain.linearRampToValueAtTime(0, endT);
+    const src = ctx.createBufferSource(); src.buffer = z.buf; src.playbackRate.value = rate; if (detune) src.detune.value = detune;
+    if (vib > 0) { /* a slow, late vibrato (strings and voices): it comes in after the note has bloomed */
+      const lf = ctx.createOscillator(), lg = ctx.createGain(); lf.frequency.value = 4.6 + (n % 7) * 0.12; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(0, t + 0.7); lg.gain.linearRampToValueAtTime(vib, t + 1.8);
+      lf.connect(lg).connect(src.detune); lf.start(t); lf.stop(t + len + (release || 0) + 0.1);
+    }
+    if (looping) { src.loop = true; src.loopStart = hasLoop ? z.loopStart || 0 : 0; src.loopEnd = hasLoop ? Math.min(z.loopEnd, z.buf.duration) : z.buf.duration; }
+    const g = ctx.createGain(), peak = gain * (sample.gain ?? 1);
+    let endT;
+    if (shaped) { /* swell in over `attack`, hold, then a long release after the note's end: neighbours cross-fade instead of cutting */
+      const a = Math.min(attack ?? 0.004, len * 0.8), r = release ?? 0.4; endT = t + len + r;
+      g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(peak, t, a / 3); g.gain.setTargetAtTime(0, t + len, r / 3.5); /* (the swell has settled long before the note ends) */
+    } else { const rel = Math.min(0.4, len * 0.3); endT = t + len; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.004); g.gain.setValueAtTime(peak, Math.max(t + 0.01, endT - rel)); g.gain.linearRampToValueAtTime(0, endT); }
     const pn = ctx.createStereoPanner(); pn.pan.value = pan;
     src.connect(g).connect(pn).connect(dest); src.start(t); src.stop(endT + 0.03);
   }
@@ -799,12 +828,39 @@
       if (voice === 'bell') bell(ctx, dest, { t: e.t, freq, gain: g, decay: e.decay ? e.decay * 2.5 : clamp(e.d * 1.5, 1.6, 7), pan });
       else if (voice === 'pad') padVoice(ctx, dest, { t: e.t, dur: Math.max(e.d, 0.3), xf: clamp(e.d * 0.3, 0.08, e.sus ? 1.2 : 0.6), freq, detune: 8, gain: g, pan });
       else if (voice === 'sub') { if (e.sus) padVoice(ctx, dest, { t: e.t, dur: e.d, xf: 0.25, freq, types: ['sine', 'triangle'], detune: 2, gain: g, pan }); else pluck(ctx, dest, { t: e.t, freq, gain: g, decay: e.decay ?? clamp(e.d, 0.4, 3), type: 'sine', pan }); }
-      else if (voice === 'sample') sampleNote(ctx, dest, { t: e.t, d: e.d, n: e.n, gain: g, pan, sample: m.sample });
+      else if (voice === 'sample') sampleNote(ctx, dest, { t: e.t, d: e.d, n: e.n, gain: g, pan, sample: m.sample, attack: e.attack, release: e.release, detune: e.detune, vib: e.vib });
       else pluck(ctx, dest, { t: e.t, freq, gain: g, decay: e.decay ?? (e.sus ? clamp(e.d, 0.6, 5) : clamp(e.d * 0.9, 0.4, 3)), type: e.type || 'triangle', pan });
     }
   }
+
+  /* How a player would voice a sustained chord part (ambient / downtempo strings, voices, pads), applied to recorded voices:
+     - common tones are held through the chord change instead of struck again (the strongest legato cue), the other notes cross-fade over it;
+     - each chord is rolled bottom to top, a few tens of ms apart, with a little timing jitter (a hand, not a grid);
+     - every note has its own level (inner voices a little softer), its own few cents of tuning drift, a slow swell and a long release;
+     - a slow, late vibrato on top. Seeded, so a regenerate with the same seed plays the same part. */
+  function humanChords(m, evs) {
+    const rr = mulberry32(hash(`${m.seed}:humanchords`)), chords = [];
+    m.forProg((chord, t, seg, i, cnt) => chords.push({ t, seg, notes: chord.slice(0, 4).map((n, k) => ({ n: m.root + n, lv: [0, 1, 0, 2][k] })) }));
+    const runs = []; /* one run per pitch: from the chord where it starts to the last chord of an unbroken stretch that holds it */
+    chords.forEach((c, ci) => c.notes.forEach((nt) => {
+      if (ci > 0 && chords[ci - 1].notes.some((x) => x.n === nt.n)) return; /* held from the chord before */
+      let end = ci; while (end + 1 < chords.length && chords[end + 1].notes.some((x) => x.n === nt.n)) end++;
+      runs.push({ n: nt.n, lv: nt.lv, ci, end, t0: c.t, t1: chords[end].t + chords[end].seg });
+    }));
+    chords.forEach((c, ci) => {
+      const here = runs.filter((r) => r.ci === ci && m.want(r.lv)).sort((a, b) => a.n - b.n), lo = here.length ? here[0].n : 0;
+      here.forEach((r, k) => {
+        const onset = Math.max(0, k * (0.035 + rr() * 0.07) + (rr() - 0.5) * 0.03); /* rolled bottom to top, a little uneven */
+        const lead = ci === 0 ? 0 : 0.15 + rr() * 0.25;  /* the new notes arrive a touch before the change, so the old ones melt into them */
+        const t = Math.max(0, r.t0 - lead + onset), d = r.t1 - t + 0.25 + rr() * 0.4;
+        const inner = r.n === lo ? 1 : 0.82 + rr() * 0.12;
+        evs.push({ n: r.n, t, d, pan: clamp((k - (here.length - 1) / 2) * 0.32 + (rr() - 0.5) * 0.1, -0.7, 0.7), lv: r.lv, sus: true, gain: 0.1 * inner * (0.85 + rr() * 0.3),
+          attack: 0.45 + rr() * 0.5, release: 1.4 + rr() * 1.0, detune: (rr() - 0.5) * 9, vib: 3 + rr() * 3 });
+      });
+    });
+  }
   /* A role's voice: the stem's own, else the role's default. A mono voice cannot play chords, so chords turn it into a pad. */
-  const voiceOf = (m, dflt, mono = true) => { const v = VOICE_NAMES.includes(m.voice) ? m.voice : dflt; return v === 'sample' && !(m.sample && m.sample.buf) ? dflt : !mono && MONO_VOICES.has(v) ? 'pad' : v; };
+  const voiceOf = (m, dflt, mono = true) => { const v = VOICE_NAMES.includes(m.voice) ? m.voice : dflt; return v === 'sample' && !(m.sample && (m.sample.buf || (m.sample.zones && m.sample.zones.some((q) => q.buf)))) ? dflt : !mono && MONO_VOICES.has(v) ? 'pad' : v; };
 
   function longMelody(ctx, out, verb, m, voice = m.style) {
     const acid = voice === 'acid', mono = MONO_VOICES.has(voice);
@@ -1098,26 +1154,33 @@
       };
       /* Complexity: layer 0 is one long note per chord (the original sound). Layers 1 and 2 make the bass pulse on the bar's root:
          layer 1 a soft pulse on every beat (quarter notes), layer 2 the pulses in between (eighth notes). The pulses are short, with a touch of the octave above so they carry on small speakers. */
+      const reg = !!(m.rules.registerSplit && m.with && m.with.bass), SUB_LO = 29, SUB_HI = 41; /* with a Bass: the Sub lives in F1 to F2 (44 to 87 Hz), the Bass above it from F#2 (see mbass) */
+      const intoSub = (n) => { while (n < SUB_LO) n += 12; while (n > SUB_HI) n -= 12; return n; };
+      /* A Sub that follows the melodic template's chords pulses on each bar's own chord root (not on the ambient plan's D and A, which rub against the Bass and the Chords). */
+      const ownAll = !!(m.follow && m.rules.followProg && !strict), barRoot = [];
+      if (ownAll) m.forProg((chord, t0, seg) => { const pc = (((chord[0]) % 12) + 12) % 12; let r = m.root - 12; for (let n = m.root - 12; n <= m.root + 7; n++) if ((((n - m.root) % 12) + 12) % 12 === pc) { r = n; break; } if (reg) r = intoSub(r); for (let q = Math.round(t0 / m.bar); q < Math.round((t0 + seg) / m.bar); q++) barRoot[q] = r; });
+      const oct = m.rules.subOctave !== false; /* (the kit rule subOctave: the quiet octave above the pulses, which can rub against a melody that sits just above the Sub) */
       const extras = () => {
         for (let b = 0; b < nBars; b++) {
-          const root = m.plan.sub[b % m.plan.sub.length], t0 = b * m.bar;
+          const root = ownAll && barRoot[b] != null ? barRoot[b] : m.plan.sub[b % m.plan.sub.length], t0 = b * m.bar;
           for (let k = 0; k < m.bpb; k++) {
             const acc = k === 0 ? 1 : 0.8;
-            if (m.want(1)) { pluck(ctx, f, { t: t0 + k * B, freq: mtof(root), gain: 0.7 * acc, decay: 0.55, type: 'sine' }); pluck(ctx, f, { t: t0 + k * B, freq: mtof(root + 12), gain: 0.25 * acc, decay: 0.35, type: 'sine' }); }
-            if (m.want(2)) { pluck(ctx, f, { t: t0 + (k + 0.5) * B, freq: mtof(root), gain: 0.5, decay: 0.35, type: 'sine' }); pluck(ctx, f, { t: t0 + (k + 0.5) * B, freq: mtof(root + 12), gain: 0.18, decay: 0.25, type: 'sine' }); }
+            if (m.want(1)) { pluck(ctx, f, { t: t0 + k * B, freq: mtof(root), gain: 0.7 * acc, decay: 0.55, type: 'sine' }); if (oct) pluck(ctx, f, { t: t0 + k * B, freq: mtof(root + 12), gain: 0.25 * acc, decay: 0.35, type: 'sine' }); }
+            if (m.want(2)) { pluck(ctx, f, { t: t0 + (k + 0.5) * B, freq: mtof(root), gain: 0.5, decay: 0.35, type: 'sine' }); if (oct) pluck(ctx, f, { t: t0 + (k + 0.5) * B, freq: mtof(root + 12), gain: 0.18, decay: 0.25, type: 'sine' }); }
           }
         }
       };
       const forcedS = m.tpl ? SUB_TPL.findIndex((x) => x.name === m.tpl) : -1; /* a rhythmic template names the groove; otherwise the seed picks one */
       const si = strict || m.bpb !== 4 ? 0 : forcedS >= 0 ? forcedS : pickW(m.mkRnd()(), SUB_TPL.map((x) => x.w)), stpl = SUB_TPL[si]; m.tplName = strict ? 'Strict' : stpl.name;
-      if (si > 0) { /* a rhythm template: the notes are the anchors (D / A) or chord tones in the Sub's own range that do not clash with the drone's pitches or the pad, atmos and arp notes of that chord */
+      if (si > 0 || ownAll) { /* a rhythm template (or, for a Sub that follows the melodic chords, the long line too): the notes are the anchors (D / A) or chord tones in the Sub's own range that do not clash with the drone's pitches or the pad, atmos and arp notes of that chord */
         const root = m.root, ladder = m.plan.ladder || [root - 12, root - 5, root, root + 7], drone = m.plan.drone || [root - 12, root - 5, root];
         const pcOf = (n) => ((n % 12) + 12) % 12;
-        m.forChords((chord, t0, seg, ci) => {
+        const split = m.rules.lowSplit && m.with && m.with.bass, ownChords = m.follow && m.rules.followProg; /* (see the kit rules: with a Bass, the Sub keeps to root and fifth; it plays the melodic template's chords) */
+        (ownChords ? m.forProg.bind(m) : m.forChords.bind(m))((chord, t0, seg, ci) => {
           const rr = mulberry32(hash(`${m.seed}:subtpl:${si}:${ci}`));
-          const pcs = chord.slice(0, 3).map(pcOf), soft = [...((m.plan.pad && m.plan.pad[ci]) || []), ...((m.plan.atmos && m.plan.atmos[ci]) || []), ...((m.plan.arp && m.plan.arp[ci]) || [])];
+          const pcs = (split ? [chord[0], chord[2] ?? chord[0] + 7] : chord.slice(0, 3)).map(pcOf), soft = ownChords && !m.ambient ? [] : [...((m.plan.pad && m.plan.pad[ci]) || []), ...((m.plan.atmos && m.plan.atmos[ci]) || []), ...((m.plan.arp && m.plan.arp[ci]) || [])];
           /* Only the chord's root, 3rd and 5th (the safe notes of a bass): the root is the anchor, the 3rd and 5th are the alternatives. A note is dropped when it clashes with the drone or the upper parts; if that leaves nothing, the clash test is relaxed. */
-          const all = []; for (let n = root - 12; n <= root + 7; n++) if (pcs.includes(pcOf(n - root))) all.push(n); /* (the chord's tones are offsets from the key's tonic) */
+          const lo = reg ? SUB_LO : root - 12, hi = reg ? SUB_HI : root + 7, all = []; for (let n = lo; n <= hi; n++) if (pcs.includes(pcOf(n - root))) all.push(n); /* (the chord's tones are offsets from the key's tonic) */
           let low = all.filter((n) => !drone.some((h) => [1, 2].includes(Math.abs(n - h))) && !blocked(n, [], soft));
           if (!low.length) low = all.filter((n) => !drone.some((h) => [1, 2].includes(Math.abs(n - h))));
           if (!low.length) low = all;
@@ -1126,13 +1189,14 @@
           const alt = low.filter((n) => pcOf(n - root) !== pcs[0]), pool = [...new Set([...anc, ...low])].sort((x, y) => x - y);
           const W = Math.round(seg / B); let kStep = 0;
           const evs = [];
-          if (stpl.chord) evs.push(...stpl.chord.map(([b, d, k]) => [b, Math.min(d, W - b), k]));
+          if (si === 0) evs.push([0, W, 'a']); /* Long line: one long root per chord */
+          else if (stpl.chord) evs.push(...stpl.chord.map(([b, d, k]) => [b, Math.min(d, W - b), k]));
           else for (let bar = 0; bar < Math.floor(W / m.bpb); bar++) for (const [b, d, k] of stpl.bar) evs.push([bar * m.bpb + b, d, k]);
           for (const [b, d, kind] of evs) {
             const r1 = rr(), r2 = rr(), a0 = anc[Math.floor(r1 * anc.length)];
             let n = a0;
             if (kind === 'c') n = alt.length && r2 < 0.65 ? alt[Math.floor(r2 / 0.65 * alt.length)] : anc[(anc.indexOf(a0) + 1) % anc.length] ?? a0;
-            else if (kind === 'o') n = a0 + 12 <= root + 7 ? a0 + 12 : a0;
+            else if (kind === 'o') n = a0 + 12 <= hi ? a0 + 12 : a0;
             else if (kind === 'k') n = pool[(kStep++ + ci) % pool.length];
             if (m.want(0)) note(t0 + b * B, d * B, n, { attack: Math.min(0.3, d * B * 0.3), release: 0.9 + r2 * 0.8 });
           }
@@ -1301,7 +1365,9 @@
           const beatPos = Math.floor(m.rnd() * Math.round(seg / m.beat));
           const n = tones[Math.floor(m.rnd() * tones.length)] ?? 0;
           const half = m.rnd() < 0.3, g = m.rnd(), pn = m.rnd(), lv = k === 0 ? 0 : k < 4 ? 1 : 2;
-          const bn = m.plan.fit(m.root + (m.custom ? 12 : 24) + n, ci), bt = t0 + beatPos * m.beat + (half ? m.beat / 2 : 0); if (bn === null) continue;
+          let bn = m.plan.fit(m.root + (m.custom ? 12 : 24) + n, ci);
+          if (bn !== null && m.rules.upperRub) { const arpT = (m.plan.arp && m.plan.arp[ci]) || [], others = [...arpT, ...arpT.map((x) => x + 12), ...shimmerSet(m, chord, ci).map((e) => e.sn).filter((x) => x !== null)]; if (!clearOf(bn, others)) bn = [bn + 12, bn - 12].find((x) => clearOf(x, others) && m.plan.okAbove(x, ci)) ?? null; }
+          const bt = t0 + beatPos * m.beat + (half ? m.beat / 2 : 0); if (bn === null) continue;
           gated(m, lv, [1.6, 5, 9], (decay, mul, attack) => bell(ctx, bus, { t: bt, freq: mtof(bn), gain: (lv === 2 ? 0.055 + g * 0.04 : 0.07 + g * 0.05) * mul, decay, attack, pan: (pn - 0.5) * 1.2 }));
         }
       });
@@ -1316,6 +1382,10 @@
       /* Complexity: layer 0 holds the chord's 1st and 3rd listed tones, layer 1 adds the 2nd, layer 2 the 4th (a fuller chord as X rises).
          A pad holds each chord for its whole length; the other voices strike it again on every bar line. */
       const evs = [];
+      if (voice === 'sample' && m.rules.humanize !== false) { /* played, not programmed: see humanChords */
+        lfo(ctx, f.frequency, { L: m.L, cycles: 2, depth: 1300 }); f.frequency.value = 3800;
+        humanChords(m, evs); playEvents(ctx, f, m, voice, evs); return;
+      }
       m.forProg((chord, t, seg) => chord.slice(0, 4).forEach((n, i) => {
         const lv = [0, 1, 0, 2][i]; if (!m.want(lv)) return;
         const pan = (i - 1.5) * 0.35, base = { n: m.root + n, pan, lv, sus: true };
@@ -1330,7 +1400,10 @@
       const forced = m.tpl ? MBASS_TPL.findIndex((x) => x.name === m.tpl) : -1, ti = forced >= 0 ? forced : pickW(m.mkRnd()(), MBASS_TPL.map((x) => x.w)), tpl = MBASS_TPL[ti]; m.tplName = tpl.name;
       const evs = [];
       m.forProg((chord, t, seg) => {
-        const tone = (i) => m.root - 12 + chord[Math.min(i, 2)]; /* only the chord's root, 3rd and 5th */
+        const split = m.rules.lowSplit && m.with && m.with.sub; /* with a Sub in the same register, a 3rd would rub against its root: the Bass keeps to root and fifth then */
+        const regB = !!(m.rules.registerSplit && m.with && m.with.sub); /* with a Sub: the Bass keeps above it, F#2 to F#3 (93 to 185 Hz); the Sub takes F1 to F2 */
+        const intoBass = (n) => { while (n < 42) n += 12; while (n > 54) n -= 12; return n; };
+        const tone = (i) => { const n = m.root - 12 + chord[split && i === 1 ? 0 : Math.min(i, 2)]; return regB ? intoBass(n) : n; }; /* only the chord's root, 3rd and 5th */
         /* Complexity: layer 0 the long note, layers 1 and 2 the hits of the rhythm template (the original: a pluck on every bar and one in the middle) */
         if (m.want(0)) evs.push({ t, d: seg, n: tone(0), gain: 0.14, sus: true, lv: 0, line: 0, join: undefined });
         for (let b = 0; b < Math.round(seg / m.bar); b++) for (const [beat, len, lv, ti2] of tpl.h) {
@@ -1338,6 +1411,13 @@
           evs.push({ t: t + b * m.bar + beat * m.beat, d: Math.min(len * m.beat, 1.4), n: tone(ti2), gain: lv === 1 ? 0.12 : 0.08, decay: Math.min(1.4, 0.5 + len * m.beat), lv, line: lv });
         }
       });
+      if (voice === 'sample' && m.rules.humanize !== false) { /* a recorded bass, played like a player: the note holds into the next chord, hits are a touch uneven, laid back and softer between the accents */
+        const rr = mulberry32(hash(`${m.seed}:humanbass`));
+        for (const e of evs) {
+          if (e.sus) { e.attack = 0.03 + rr() * 0.03; e.release = 0.45 + rr() * 0.3; e.d += 0.12; e.gain *= 0.92 + rr() * 0.16; e.detune = (rr() - 0.5) * 4; }
+          else { const down = ((e.t % m.bar) / m.beat) < 0.01; e.t += rr() * 0.022; e.attack = 0.006; e.release = 0.12 + rr() * 0.25; e.gain *= (down ? 1.05 : 0.78) + rr() * 0.3; e.detune = (rr() - 0.5) * 6; }
+        }
+      }
       playEvents(ctx, out, m, voice, evs, { lines: { 0: { gain: voice === 'acid' ? 0.06 : 0.09, pan: 0, slow: true }, 1: { gain: voice === 'acid' ? 0.05 : 0.07, pan: 0 }, 2: { gain: voice === 'acid' ? 0.04 : 0.05, pan: 0 } } });
     },
 
@@ -1395,8 +1475,7 @@
       level.connect(eg).connect(echo); echo.connect(elp).connect(efb).connect(echo); elp.connect(out);
       /* Complexity: layer 0 is one chord tone, layer 1 adds a second, layer 2 the third plus the first an octave up. */
       m.forChords((chord, t, seg, ci) => {
-        const tone = (n, lv, up = 0) => { if (!m.want(lv)) return; const sn = m.plan.fit(m.root + (m.custom ? 12 : 24) + n + up, ci); if (sn === null) return; padVoice(ctx, bus, { t, dur: seg, xf: 0.5, freq: mtof(sn), types: ['sawtooth', 'sawtooth', 'square'], detune: 6, gain: up ? 0.2 : 0.3, pan: 0 }); };
-        tone(chord[1], 0); tone(chord[2], 1); tone(chord[4] ?? chord[3], 2); tone(chord[1], 2, 12);
+        for (const { sn, lv, up } of shimmerSet(m, chord, ci)) { if (sn === null || !m.want(lv)) continue; padVoice(ctx, bus, { t, dur: seg, xf: 0.5, freq: mtof(sn), types: ['sawtooth', 'sawtooth', 'square'], detune: 6, gain: up ? 0.2 : 0.3, pan: 0 }); }
       });
     },
   };
@@ -1494,6 +1573,7 @@
       },
       forChords(fn) { if (custom) { custom.chords.forEach((c, i) => fn(prog[i], c.start * bar, c.len * bar, i)); return; } const n = Math.max(1, Math.round(L / seg)); for (let i = 0; i < n; i++) fn(CHORDS[i % 4], i * seg, seg, i % 4); },
     };
+    m.rules = { lowSplit: true, followProg: true, upperRub: true, subOctave: true, registerSplit: true, humanize: true, ...(opts.rules || {}) }; m.with = opts.with || null; m.follow = !!opts.follow; /* the kit's note rules, which other stems share the low register, and a Sub that plays the melodic template's chords */
     m.voice = opts.voice || null; m.sample = opts.voiceSample || null; m.tpl = opts.tpl || null; /* the stem's voice (see playEvents), its recorded note, and a forced rhythm template (Pulse / Sub) */
     m.seed = seed; m.id = id; m.samples = opts.samples || {}; m.pattern = opts.pattern || null; /* beats: the decoded one-shots and the pack's patterns */
     build(ctx, out, verb, m);
