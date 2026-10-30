@@ -2,7 +2,7 @@
 // SoundFont (.sf2) -> RESONANCE sample voice, no dependencies.
 //
 //   node tools/sf2-extract.js list <file.sf2> [filter]            list the presets of a soundfont (optionally only names containing `filter`)
-//   node tools/sf2-extract.js voice <file.sf2> "<preset>" --kit <kit-id> --slot <chords|bass|arp|melodyA|melodyB> [--gain 1] [--loop auto|yes|no] [--name "Kit name"]
+//   node tools/sf2-extract.js voice <file.sf2> "<preset>" --kit <kit-id> --slot <chords|bass|arp|melodyA|melodyB> [--gain 1] [--loop auto|yes|no] [--name "Kit name"] [--range lo-hi|none] [--transpose semitones]
 //
 // `voice` cuts the preset's recorded notes out of the soundfont, writes each as a mono 16-bit WAV in soundkits/<kit-id>/ and adds a voice for
 // <slot> to soundkits/<kit-id>/kit.json (created when missing). The voice is a set of key zones: each zone is one recording that plays a range of keys
@@ -128,6 +128,7 @@ function wavOf(smpl, start, end, rate) {
 const slug = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
 const SLOTS = ['chords', 'bass', 'arp', 'melodyA', 'melodyB'];
+const { rangeFor } = require('./instrument-ranges');
 
 function main() {
   const [cmd, file, preset] = process.argv.slice(2);
@@ -162,7 +163,8 @@ function main() {
     zones.push(zone);
   }
   const loopCount = zones.filter((z) => z.loopEnd).length;
-  kit.voices[slot] = { voice: 'sample', name: arg('voice-name', presets[pi].name), ...(arg('feel') ? { feel: arg('feel') } : {}), ...(arg('attack') != null ? { attack: Number(arg('attack')) } : {}), ...(arg('release') != null ? { release: Number(arg('release')) } : {}), gain: Number(arg('gain', 1)), loop: loopCount > zones.length / 2, zones };
+  const vname = arg('voice-name', presets[pi].name), rg = arg('range') === 'none' ? null : arg('range') ? arg('range').split('-').map(Number) : rangeFor(vname); /* the instrument's own range: notes outside it are moved by octaves */
+  kit.voices[slot] = { voice: 'sample', name: vname, ...(rg && rg.length === 2 && rg[0] < rg[1] ? { range: rg } : {}), ...(arg('transpose') ? { transpose: Number(arg('transpose')) } : {}), ...(arg('feel') ? { feel: arg('feel') } : {}), ...(arg('attack') != null ? { attack: Number(arg('attack')) } : {}), ...(arg('release') != null ? { release: Number(arg('release')) } : {}), gain: Number(arg('gain', 1)), loop: loopCount > zones.length / 2, zones };
   fs.writeFileSync(kitFile, JSON.stringify(kit, null, 2) + '\n');
   console.log(`${presets[pi].name}: ${zones.length} recording(s), ${loopCount} looped -> soundkits/${kitId}/ (${slot})`);
   for (const z of zones) console.log(`  keys ${z.lo}-${z.hi} root ${z.root}${z.loopEnd ? ` loop ${z.loopStart}-${z.loopEnd}s` : ' one-shot'}  ${z.file}`);

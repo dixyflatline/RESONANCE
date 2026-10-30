@@ -765,8 +765,18 @@
   const LEVEL = { pluck: 1, bell: 0.45, pad: 0.3, sub: 1, sample: 1 };
   const MONO_GAIN = { glide: 0.1, acid: 0.075 }; /* the level of a mono line whose events have gain 0.3 */
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  /* A recorded voice stays inside the range of its instrument (the kit's "range") and inside the keys its recordings cover: a note outside moves by whole octaves, never stretched. */
+  function foldNote(sample, n) {
+    n += sample.transpose || 0;
+    let lo = sample.range ? sample.range[0] : 0, hi = sample.range ? sample.range[1] : 127;
+    const zs = sample.zones && sample.zones.filter((q) => q.buf);
+    if (zs && zs.length > 1) { lo = Math.max(lo, Math.min(...zs.map((q) => q.lo))); hi = Math.min(hi, Math.max(...zs.map((q) => q.hi))); }
+    if (hi - lo >= 11) { while (n < lo) n += 12; while (n > hi) n -= 12; } else n = Math.max(lo, Math.min(hi, n));
+    return n;
+  }
   function sampleNote(ctx, dest, { t, d, n, gain, pan = 0, sample, attack, release, detune = 0, vib = 0 }) {
     if (!sample) return;
+    const shown = n; n = foldNote(sample, n);
     if (attack == null && sample.attack != null) attack = sample.attack; /* a voice's own envelope from the kit (choirs swell in, leads speak at once) */
     if (release == null && sample.release != null) release = sample.release;
     /* the recording for this key: a kit's key zones (each its own recording, root note and loop points), or the one recording */
@@ -775,7 +785,7 @@
     const rate = Math.pow(2, (n - (z.root ?? 60)) / 12), natural = z.buf.duration / rate, hasLoop = z.loopEnd > (z.loopStart || 0), keys = sample.feel === 'keys', looping = !keys && (hasLoop || (sample.loop && !zs)); /* an electric piano rings out and decays by itself, like a plucked string: its recording is played through, never looped */
     const shaped = attack != null || release != null; /* a played note with its own swell and tail (see mchords), else the short fade of a plain event */
     const len = shaped ? (looping ? d : Math.min(natural - (keys ? 0.05 : 0), d)) : looping ? Math.max(d, 0.2) : Math.min(natural, Math.max(d * 1.5, 1.2));
-    rec(ctx, t, Math.min(d, len), n);
+    rec(ctx, t, Math.min(d, len), shown);
     const src = ctx.createBufferSource(); src.buffer = z.buf; src.playbackRate.value = rate; if (detune) src.detune.value = detune;
     if (vib > 0) { /* a slow, late vibrato (strings and voices): it comes in after the note has bloomed */
       const lf = ctx.createOscillator(), lg = ctx.createGain(); lf.frequency.value = 4.6 + (n % 7) * 0.12; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(0, t + 0.7); lg.gain.linearRampToValueAtTime(vib, t + 1.8);
