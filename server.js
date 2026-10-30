@@ -347,9 +347,11 @@ function requestKit(msg, source) {
   const r = Kits.compose(activeBase, picks, packList, {}, soundKit);
   if (r.error) { log(`kit "${kit.name}" refused: ${r.error}`); toMonitors({ type: 'act', t: Date.now(), kind: 'kit-refused', who: source, source, reason: r.error }); return; }
   const same = (role) => (picks[role] || null) === (activePicks[role] || null) && (role !== 'melodic' || ((picks.kit || null) === (activePicks.kit || null) && mixKey(picks.mix) === mixKey(activePicks.mix))); /* (a new sound kit changes the melodic voices) */
-  const roles = Kits.ROLES.filter((role) => !same(role));
+  /* Trying voices (only the mix changed, same templates and kit): nothing fades out. The stems that get another voice are rendered again and come back on the next bar; everything else plays on. */
+  const hot = !!msg.hot && !msg.id && !!activeKit && activePicks.kit !== undefined && (picks.melodic || null) === (activePicks.melodic || null) && (picks.rhythmic || null) === (activePicks.rhythmic || null) && (picks.kit || null) === (activePicks.kit || null) && Kits.ROLES.every((role) => role === 'melodic' || same(role));
+  const roles = hot ? [] : Kits.ROLES.filter((role) => !same(role));
   kitPending = { kit, picks, roles, since: Date.now(), soundKit };
-  log(`${source} kit -> ${kit.name}${roles.length ? ` (fading out ${roles.join(' + ')} first)` : ''}`);
+  log(`${source} kit -> ${kit.name}${hot ? ' (voices swapped while playing)' : ''}${roles.length ? ` (fading out ${roles.join(' + ')} first)` : ''}`);
   for (const id of kitGroupIds(roles)) switchOff(id, 'kit change');
   broadcastState(); checkKit();
 }

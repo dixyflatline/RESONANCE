@@ -1302,7 +1302,7 @@
       <section><h3>1 · Kit — the sound</h3>
         <label class="kitone"><select id="kitSound"><option value="">None: the template's own sounds</option>${sk.map((k) => `<option value="${esc(k.id)}" ${picks.kit === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
         <div class="kitvoices" id="kitVoices"></div>
-        <div class="kitmix"><div class="label">Try voices — pick any recording or synth for a role; it plays as soon as you choose (the melodic sounds fade out and in)</div>
+        <div class="kitmix"><div class="label">Try voices — pick any recording or synth for a role; the music keeps playing and the new sound comes in on the next bar</div>
           <div class="kitgrid" id="kitMix">${slots.map((s) => `<label><span class="label">${esc(s.name)}</span><select data-mix="${esc(s.id)}">${mixOpts(s)}</select></label>`).join('')}</div>
           <button id="kitMixReset" type="button" class="kitrm" style="margin-top:6px">Back to the kit's own voices</button></div>
         <details class="kitedit"><summary>Make or change a kit</summary>
@@ -1334,7 +1334,7 @@
     };
     const mixNow = () => { const m = {}; $('#kitMix').querySelectorAll('select').forEach((sel) => { if (sel.value) m[sel.dataset.mix] = sel.value; }); return m; };
     let mixTimer = 0;
-    const applyMix = () => { clearTimeout(mixTimer); mixTimer = setTimeout(() => { send({ type: 'kit', kit: $('#kitSound').value || null, melodic: $('#kitMel').value || null, rhythmic: $('#kitRhy').value || null, mix: mixNow(), name: 'Custom sounds' }); toast('kit', 'work', 'Changing voices: the melodic sounds are fading out…'); }, 700); };
+    const applyMix = () => { clearTimeout(mixTimer); mixTimer = setTimeout(() => { send({ type: 'kit', kit: $('#kitSound').value || null, melodic: $('#kitMel').value || null, rhythmic: $('#kitRhy').value || null, mix: mixNow(), hot: true, name: 'Custom sounds' }); toast('kit', 'work', 'Changing voices: the music keeps playing; the new sound comes in on the next bar…'); }, 700); };
     $('#kitMix').querySelectorAll('select').forEach((sel) => sel.addEventListener('change', applyMix));
     $('#kitMixReset').addEventListener('click', () => { $('#kitMix').querySelectorAll('select').forEach((sel) => { sel.value = ''; }); applyMix(); });
     $('#kitMel').addEventListener('change', upd); $('#kitRhy').addEventListener('change', upd); $('#kitSound').addEventListener('change', upd); upd();
