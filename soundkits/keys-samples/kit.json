@@ -14,25 +14,29 @@
       "voice": "sample",
       "file": "keys-c4.wav",
       "root": 60,
-      "gain": 1.5
+      "gain": 1.5,
+      "name": "Electric keys"
     },
     "bass": {
       "voice": "sample",
       "file": "bass-c2.wav",
       "root": 36,
-      "gain": 1.8
+      "gain": 1.8,
+      "name": "Electric keys"
     },
     "arp": {
       "voice": "sample",
       "file": "keys-c4.wav",
       "root": 60,
-      "gain": 1.6
+      "gain": 1.6,
+      "name": "Electric keys"
     },
     "melodyA": {
       "voice": "sample",
       "file": "keys-c4.wav",
       "root": 60,
-      "gain": 1
+      "gain": 1,
+      "name": "Electric keys"
     },
     "melodyB": "bell"
   }

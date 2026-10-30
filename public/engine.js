@@ -951,7 +951,7 @@
       <button class="stem" data-id="${s.id}" style="--c:${s.color || '#888'}">
         <span class="dot"></span>
         <span class="name">${s.name}</span>
-        <span class="role">${s.role || ''}${s.file ? ' · ' + s.file : ''}</span>
+        <span class="role">${s.voiceName || s.role || ''}${s.file ? ' · ' + s.file : ''}</span>
         <span class="st"></span>
       </button></div>`;
     const groups = cfg.groups || [];
