@@ -766,12 +766,15 @@
   const MONO_GAIN = { glide: 0.1, acid: 0.075 }; /* the level of a mono line whose events have gain 0.3 */
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   function sampleNote(ctx, dest, { t, d, n, gain, pan = 0, sample }) {
-    if (!sample || !sample.buf) return;
-    const rate = Math.pow(2, (n - (sample.root ?? 60)) / 12), natural = sample.buf.duration / rate;
-    const len = sample.loop ? Math.max(d, 0.2) : Math.min(natural, Math.max(d * 1.5, 1.2));
+    if (!sample) return;
+    /* the recording for this key: a kit's key zones (each its own recording, root note and loop points), or the one recording */
+    const zs = sample.zones, z = zs ? (zs.find((q) => q.buf && q.lo <= n && n <= q.hi) || zs.filter((q) => q.buf).sort((p, q) => Math.abs(n - p.root) - Math.abs(n - q.root))[0]) : sample.buf ? sample : null;
+    if (!z || !z.buf) return;
+    const rate = Math.pow(2, (n - (z.root ?? 60)) / 12), natural = z.buf.duration / rate, hasLoop = z.loopEnd > (z.loopStart || 0), looping = hasLoop || (sample.loop && !zs);
+    const len = looping ? Math.max(d, 0.2) : Math.min(natural, Math.max(d * 1.5, 1.2));
     rec(ctx, t, Math.min(d, len), n);
-    const src = ctx.createBufferSource(); src.buffer = sample.buf; src.playbackRate.value = rate;
-    if (sample.loop) { src.loop = true; src.loopStart = 0; src.loopEnd = sample.buf.duration; }
+    const src = ctx.createBufferSource(); src.buffer = z.buf; src.playbackRate.value = rate;
+    if (looping) { src.loop = true; src.loopStart = hasLoop ? z.loopStart || 0 : 0; src.loopEnd = hasLoop ? Math.min(z.loopEnd, z.buf.duration) : z.buf.duration; }
     const g = ctx.createGain(), peak = gain * (sample.gain ?? 1), rel = Math.min(0.4, len * 0.3), endT = t + len;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.004); g.gain.setValueAtTime(peak, Math.max(t + 0.01, endT - rel)); g.gain.linearRampToValueAtTime(0, endT);
     const pn = ctx.createStereoPanner(); pn.pan.value = pan;
@@ -821,7 +824,7 @@
     }
   }
   /* A role's voice: the stem's own, else the role's default. A mono voice cannot play chords, so chords turn it into a pad. */
-  const voiceOf = (m, dflt, mono = true) => { const v = VOICE_NAMES.includes(m.voice) ? m.voice : dflt; return v === 'sample' && !(m.sample && m.sample.buf) ? dflt : !mono && MONO_VOICES.has(v) ? 'pad' : v; };
+  const voiceOf = (m, dflt, mono = true) => { const v = VOICE_NAMES.includes(m.voice) ? m.voice : dflt; return v === 'sample' && !(m.sample && (m.sample.buf || (m.sample.zones && m.sample.zones.some((q) => q.buf)))) ? dflt : !mono && MONO_VOICES.has(v) ? 'pad' : v; };
 
   function longMelody(ctx, out, verb, m, voice = m.style) {
     const acid = voice === 'acid', mono = MONO_VOICES.has(voice);

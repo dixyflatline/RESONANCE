@@ -7,3 +7,4 @@ _to_delete/
 stems/
 *.log
 state/
+soundkits/sf-*/
