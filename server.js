@@ -63,7 +63,8 @@ let activeBase = active, activeKit = null, activePicks = {}, kitRev = 0;
 // Remembered adjustments per combination (kit + melodic template + rhythmic template): instrument pads, variations, Microcosm. Written by the engine.
 const SETTINGS_FILE = path.join(ROOT, 'state', 'settings.json');
 let settingsMem = {}; try { settingsMem = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) || {}; } catch { /* none yet */ }
-const comboKey = (p) => [p.kit || '', p.melodic || '', p.rhythmic || ''].join('|');
+const mixKey = (m) => Object.keys(m || {}).sort().map((k) => k + '=' + m[k]).join(',');
+const comboKey = (p) => [(p.kit || '') + (p.mix && Object.keys(p.mix).length ? '+' + mixKey(p.mix) : ''), p.melodic || '', p.rhythmic || ''].join('|'); /* (voices mixed into a kit make their own combination) */
 const currentSettings = () => settingsMem[comboKey(activePicks)] || null;
 let kitPending = null; // { kit, picks, roles, since, soundKit }: the swapped groups are fading out; the new sounds go in once they are silent
 
@@ -329,7 +330,7 @@ const soundKitList = () => Sound.scanSoundKits(SOUNDKITS_DIR);
 function kitInfo() {
   rescan();
   const cat = Kits.catalog(activeBase, packList, activePicks);
-  return { canKit: cat.canKit, roles: cat.roles, kits: kitList(), soundKits: soundKitList().map(Sound.publicSoundKit), slots: Sound.SLOTS.map((id) => ({ id, name: Sound.SLOT_NAMES[id], voices: Sound.ALLOWED[id].map((v) => ({ id: v, name: Sound.VOICE_NAMES[v] })) })), current: { kit: activeKit && activeKit.id, picks: activePicks }, pending: kitPending ? { name: kitPending.kit.name, roles: kitPending.roles } : null, base: activeBase.id };
+  return { canKit: cat.canKit, roles: cat.roles, kits: kitList(), soundKits: soundKitList().map(Sound.publicSoundKit), slots: Sound.SLOTS.map((id) => ({ id, name: Sound.SLOT_NAMES[id], voices: Sound.ALLOWED[id].map((v) => ({ id: v, name: Sound.VOICE_NAMES[v] })) })), voiceLib: Sound.voiceLibrary(soundKitList()), current: { kit: activeKit && activeKit.id, picks: activePicks, mix: activePicks.mix || {} }, pending: kitPending ? { name: kitPending.kit.name, roles: kitPending.roles } : null, base: activeBase.id };
 }
 /** Ask for sounds: { id } (a favorite) or { kit?, melodic, rhythmic, name?, micro? } (a sound kit, a melodic and a rhythmic template). The groups that change fade out first. */
 function requestKit(msg, source) {
@@ -337,13 +338,15 @@ function requestKit(msg, source) {
   if (msg.id) { kit = kitList().find((k) => k.id === String(msg.id)); if (!kit) return log(`kit "${msg.id}" not found`); }
   else kit = { id: null, name: String(msg.name || 'Custom sounds').slice(0, 60), kit: msg.kit ? String(msg.kit) : null, melodic: msg.melodic ? String(msg.melodic) : null, rhythmic: msg.rhythmic ? String(msg.rhythmic) : null, micro: Kits.cleanMicro(msg.micro) };
   const picks = {}; for (const r of Kits.ROLES) if (kit[r]) picks[r] = kit[r]; // a role the favorite does not name goes back to the live pack's own sounds
-  const soundKit = kit.kit ? soundKitList().find((k) => k.id === kit.kit) || null : null;
-  if (kit.kit && !soundKit) log(`kit "${kit.kit}" not found in soundkits/: the template keeps its own sounds`);
+  const allKits = soundKitList(), baseKit = kit.kit ? allKits.find((k) => k.id === kit.kit) || null : null;
+  const mix = Sound.cleanMix(msg.mix !== undefined ? msg.mix : kit.mix, allKits); /* single voices mixed into the kit: { chords: "sf-orch:chords", bass: "synth:sub" } */
+  const soundKit = Sound.mixKit(baseKit, mix, allKits);
+  if (kit.kit && !baseKit) log(`kit "${kit.kit}" not found in soundkits/: the template keeps its own sounds`);
   if (soundKit && !picks.melodic) { const own = activeBase.stems.filter((s) => s.group === 'melodic'); if (own.some((s) => s.slot)) picks.melodic = activeBase.id; else if (packList.some((p) => p.id === 'melodic-synth')) picks.melodic = 'melodic-synth'; } // a kit needs a template to play: the live pack's own, else the Melodic synth
-  if (soundKit) picks.kit = soundKit.id;
+  if (soundKit) { picks.kit = soundKit.id; picks.mix = mix; }
   const r = Kits.compose(activeBase, picks, packList, {}, soundKit);
   if (r.error) { log(`kit "${kit.name}" refused: ${r.error}`); toMonitors({ type: 'act', t: Date.now(), kind: 'kit-refused', who: source, source, reason: r.error }); return; }
-  const same = (role) => (picks[role] || null) === (activePicks[role] || null) && (role !== 'melodic' || (picks.kit || null) === (activePicks.kit || null)); /* (a new sound kit changes the melodic voices) */
+  const same = (role) => (picks[role] || null) === (activePicks[role] || null) && (role !== 'melodic' || ((picks.kit || null) === (activePicks.kit || null) && mixKey(picks.mix) === mixKey(activePicks.mix))); /* (a new sound kit changes the melodic voices) */
   const roles = Kits.ROLES.filter((role) => !same(role));
   kitPending = { kit, picks, roles, since: Date.now(), soundKit };
   log(`${source} kit -> ${kit.name}${roles.length ? ` (fading out ${roles.join(' + ')} first)` : ''}`);
@@ -391,7 +394,7 @@ function handleInput(msg, source, sender) {
     }
     case 'kitSave': { // save what is live as a kit file (engine / HTTP only)
       if (source === 'client') return;
-      const k = Kits.saveKit(FAV_DIR, { name: msg.name, description: msg.description, kit: activePicks.kit, melodic: activePicks.melodic, rhythmic: activePicks.rhythmic, micro: msg.micro });
+      const k = Kits.saveKit(FAV_DIR, { name: msg.name, description: msg.description, kit: activePicks.kit === 'mix' ? undefined : activePicks.kit, mix: activePicks.mix, melodic: activePicks.melodic, rhythmic: activePicks.rhythmic, micro: msg.micro });
       if (k) { log(`${source} saved favorite "${k.name}"`); activeKit = { id: k.id, name: k.name, micro: k.micro }; broadcast({ type: 'config', ...publicConfig() }); }
       return;
     }

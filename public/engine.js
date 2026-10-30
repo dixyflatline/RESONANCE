@@ -1289,7 +1289,9 @@
     if (!d.canKit) { $('#kitBody').innerHTML = `<p class="muted">Favorites swap the Melodic and Rhythmic groups, and the live pack has no such groups. Use a pack like “Layers” first.</p>`; return; }
     const sk = d.soundKits || [], slots = d.slots || [];
     const voiceName = (slot, v) => { const s = slots.find((x) => x.id === slot), q = s && s.voices.find((x) => x.id === v); return q ? q.name : (v || '—'); };
-    const kitLine = (k) => slots.map((s) => `<span class="kv"><b>${esc(s.name)}</b> ${esc(voiceName(s.id, k.voices[s.id]))}</span>`).join('');
+    const kitLine = (k) => slots.map((s) => `<span class="kv"><b>${esc(s.name)}</b> ${esc((k.voiceNames && k.voiceNames[s.id]) || voiceName(s.id, k.voices[s.id]))}</span>`).join('');
+    const lib = d.voiceLib || [], curMix = cur.mix || {};
+    const mixOpts = (s) => `<option value="">The kit's own</option>` + (lib.length ? `<optgroup label="Recorded (soundfonts and samples)">${lib.map((v) => `<option value="${esc(v.key)}" ${curMix[s.id] === v.key ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</optgroup>` : '') + `<optgroup label="Synth">${s.voices.filter((v) => v.id !== 'sample').map((v) => `<option value="synth:${esc(v.id)}" ${curMix[s.id] === 'synth:' + v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</optgroup>`;
     const opts = (role) => {
       const r = d.roles[role];
       return `<option value="">Pack's own (${r.slots} stems)</option>` + r.sets.map((x) => `<option value="${esc(x.id)}" ${x.ok ? '' : 'disabled'} ${picks[role] === x.id ? 'selected' : ''}>${esc(x.name)}${x.ok ? '' : ' — ' + esc(x.reason)}</option>`).join('');
@@ -1300,6 +1302,9 @@
       <section><h3>1 · Kit — the sound</h3>
         <label class="kitone"><select id="kitSound"><option value="">None: the template's own sounds</option>${sk.map((k) => `<option value="${esc(k.id)}" ${picks.kit === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
         <div class="kitvoices" id="kitVoices"></div>
+        <div class="kitmix"><div class="label">Try voices — pick any recording or synth for a role; it plays as soon as you choose (the melodic sounds fade out and in)</div>
+          <div class="kitgrid" id="kitMix">${slots.map((s) => `<label><span class="label">${esc(s.name)}</span><select data-mix="${esc(s.id)}">${mixOpts(s)}</select></label>`).join('')}</div>
+          <button id="kitMixReset" type="button" class="kitrm" style="margin-top:6px">Back to the kit's own voices</button></div>
         <details class="kitedit"><summary>Make or change a kit</summary>
           <p class="muted" style="margin:6px 0">A kit gives each role a voice. Any template can be played with any kit. Kits that use recordings are folders in <code>soundkits/</code> (see the manual).</p>
           <div class="kitgrid" id="kitGrid">${slots.map((s) => `<label><span class="label">${esc(s.name)}</span><select data-slot="${esc(s.id)}">${s.voices.filter((v) => v.id !== 'sample').map((v) => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}</select></label>`).join('')}</div>
@@ -1327,6 +1332,11 @@
       if (k) $('#kitGrid').querySelectorAll('select').forEach((sel) => { if ([...sel.options].some((o) => o.value === k.voices[sel.dataset.slot])) sel.value = k.voices[sel.dataset.slot]; });
       if (k && !$('#skName').value) $('#skName').value = k.editable ? k.name : '';
     };
+    const mixNow = () => { const m = {}; $('#kitMix').querySelectorAll('select').forEach((sel) => { if (sel.value) m[sel.dataset.mix] = sel.value; }); return m; };
+    let mixTimer = 0;
+    const applyMix = () => { clearTimeout(mixTimer); mixTimer = setTimeout(() => { send({ type: 'kit', kit: $('#kitSound').value || null, melodic: $('#kitMel').value || null, rhythmic: $('#kitRhy').value || null, mix: mixNow(), name: 'Custom sounds' }); toast('kit', 'work', 'Changing voices: the melodic sounds are fading out…'); }, 700); };
+    $('#kitMix').querySelectorAll('select').forEach((sel) => sel.addEventListener('change', applyMix));
+    $('#kitMixReset').addEventListener('click', () => { $('#kitMix').querySelectorAll('select').forEach((sel) => { sel.value = ''; }); applyMix(); });
     $('#kitMel').addEventListener('change', upd); $('#kitRhy').addEventListener('change', upd); $('#kitSound').addEventListener('change', upd); upd();
     $('#skSave').addEventListener('click', () => {
       const name = $('#skName').value.trim(); if (!name) { toast('kit', 'err', 'Give the kit a name first.'); return; }
@@ -1338,7 +1348,7 @@
       send({ type: 'kitDelete', id: b.dataset.rm }); toast('kit', 'ok', 'Favorite removed.'); setTimeout(loadKits, 500);
     }));
     $('#kitBody').querySelectorAll('[data-kit]').forEach((b) => b.addEventListener('click', () => { send({ type: 'kit', id: b.dataset.kit }); toast('kit', 'work', 'Favorite requested: the Melodic and Rhythmic sounds are fading out…'); closeKits(); }));
-    $('#kitLoad').addEventListener('click', () => { send({ type: 'kit', kit: $('#kitSound').value || null, melodic: $('#kitMel').value || null, rhythmic: $('#kitRhy').value || null, name: 'Custom sounds' }); toast('kit', 'work', 'Requested: the Melodic and Rhythmic sounds are fading out…'); closeKits(); });
+    $('#kitLoad').addEventListener('click', () => { send({ type: 'kit', kit: $('#kitSound').value || null, melodic: $('#kitMel').value || null, rhythmic: $('#kitRhy').value || null, mix: mixNow(), name: 'Custom sounds' }); toast('kit', 'work', 'Requested: the Melodic and Rhythmic sounds are fading out…'); closeKits(); });
     $('#kitSave').addEventListener('click', async () => {
       const name = $('#kitName').value.trim(); if (!name) { toast('kit', 'err', 'Give the favorite a name first.'); return; }
       send({ type: 'kitSave', name, micro: microNow() }); toast('kit', 'ok', `✓ Saved favorite “${name}”`); setTimeout(loadKits, 500);
