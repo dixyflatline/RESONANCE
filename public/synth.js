@@ -804,7 +804,7 @@
   /* The bus a voice plays into: dry, a reverb send, and a dotted-eighth echo (echo level 0 = none). */
   function voiceBus(ctx, out, verb, m, { echo = 0.28, rv = 0.9, delay = 0.75, lp = 0 } = {}) {
     const bus = ctx.createGain(); bus.connect(out); bus.connect(verb.in(rv));
-    if (echo > 0) {
+    if (echo > 0 && !window.__dry) { // window.__dry: audition renders with no reverb or echo
       const dly = ctx.createDelay(2); dly.delayTime.value = m.beat * delay;
       const fb = ctx.createGain(); fb.gain.value = 0.3; const dg = ctx.createGain(); dg.gain.value = echo;
       bus.connect(dg).connect(dly);
@@ -884,7 +884,7 @@
     const bus = ctx.createGain(); bus.connect(out); bus.connect(verb.in(acid ? 0.8 : 1.0));
     const dly = ctx.createDelay(2); dly.delayTime.value = m.beat * (acid ? 0.75 : 1.5);
     const dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = acid ? 2000 : 2600;
-    const fb = ctx.createGain(); fb.gain.value = 0.33; const dg = ctx.createGain(); dg.gain.value = acid ? 0.3 : 0.26;
+    const fb = ctx.createGain(); fb.gain.value = 0.33; const dg = ctx.createGain(); dg.gain.value = window.__dry ? 0 : acid ? 0.3 : 0.26;
     bus.connect(dg).connect(dly); dly.connect(dlp).connect(fb).connect(dly); dlp.connect(out); dlp.connect(verb.in(0.5));
     /* Complexity: layer 0 is the plan above (a few long notes). Layer 1 adds a second, shorter line one octave higher in the
        gaps and over the long notes, planned with a stream of its own and kept a tone away from the long notes it sounds with.
@@ -1576,7 +1576,7 @@
     const conv = ctx.createConvolver(); conv.buffer = ir;
     if (lush.verb && !roomy) { const cut = ctx.createBiquadFilter(); cut.type = 'highpass'; cut.frequency.value = 150; cut.Q.value = 0.5; conv.connect(cut); cut.connect(out); } else conv.connect(out);
     const sendBoost = lush.verb && (synth === 'pad' || synth === 'atmos') ? 1.6 : 1;
-    const verb = { in(level) { const g = ctx.createGain(); g.gain.value = level * 0.35 * sendBoost; g.connect(conv); return g; } };
+    const verb = { in(level) { const g = ctx.createGain(); g.gain.value = (window.__dry ? 0 : level * 0.35 * sendBoost); g.connect(conv); return g; } };
 
     const seg = bar * 2; // one chord every 2 bars
     const m = {
