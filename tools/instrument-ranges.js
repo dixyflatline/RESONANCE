@@ -16,6 +16,8 @@ const RANGES = [ /* [name pattern, lowest, highest], the first match wins */
   [/violin/i, 55, 100], [/viola/i, 48, 88], [/cello/i, 36, 84], [/(arco|pizz|dark)[^a-z]*bass|double bass|contrabass/i, 28, 67],
   [/irish harp/i, 29, 96], [/harp/i, 24, 103], [/koto/i, 43, 81], [/dulcimer/i, 48, 88],
   [/vibe/i, 53, 89], [/marimba/i, 45, 96], [/tubular/i, 60, 77], [/celesta/i, 60, 108], [/steel ?drum/i, 52, 88],
+  [/shenai|mizmar/i, 58, 91], [/er-?hu|rebab|dulcet bow/i, 55, 96], [/oud/i, 40, 81], [/shamisen/i, 52, 88], [/santur|psaltry|psaltines|cimbalon|svkiyaki/i, 48, 93], [/sitar|fragrant tar|^tar$/i, 48, 88],
+  [/ney|suling|siku|panpipe/i, 55, 96], [/bagpipe|chanter/i, 65, 86], [/bali reeds|uduhachi/i, 55, 91], [/mbira|kalimba|belafon|likembe|afro mallets/i, 48, 93],
   [/male choir/i, 40, 67], [/femme choir|female choir/i, 57, 86],
   [/b3|organ|hammond/i, 36, 96], [/wurli|rhodes|tine ?ep|electric piano|e\.? ?piano/i, 28, 100],
 ];
