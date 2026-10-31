@@ -1038,8 +1038,41 @@
       const last = evs[evs.length - 1]; if (isTone(last.n - st.oct, last.chord)) sc += 1.5;
       return sc;
     };
-    let evs = null, bestSc = -1e9;
-    for (let c = 0; c < 12; c++) { const cand = build(), sc = score(cand); if (sc > bestSc) { bestSc = sc; evs = cand; } }
+    /* style 'licks': instead of building a line note by note, play short phrases played by real jazz soloists (tools/weimar-licks.py -> public/licks.json),
+       one chosen to suit each chord's type (major, minor, dominant, half-diminished), moved to the chord's root, with the player's own timing and loudness. */
+    const lickLine = () => {
+      const bank = window.ResonanceSynth && window.ResonanceSynth.licks; if (!bank) return null;
+      const out2 = []; let prevL = null, prevLast = null; const target = m.root + 24;
+      for (const sg of segs) {
+        const iv = new Set(sg.chord.map((n) => (((n - sg.chord[0]) % 12) + 12) % 12));
+        const fam = iv.has(3) && iv.has(6) ? (iv.has(10) ? 'hdim' : 'dim') : iv.has(3) ? 'min' : iv.has(4) && iv.has(10) ? 'dom' : 'maj';
+        const list = bank[fam] || []; if (!list.length) continue;
+        const rootPc = (((m.root + sg.chord[0]) % 12) + 12) % 12, segEnd = sg.t0 + sg.seg;
+        let bar0 = sg.t0;
+        for (let guard = 0; bar0 < segEnd - m.beat && guard < 8; guard++) {
+          let pick = null;
+          for (let tries = 0; tries < 16 && !pick; tries++) {
+            const L = list[Math.floor(rnd() * list.length)], last = L.notes[L.notes.length - 1], dur = (last[0] + last[1]) * m.beat, t = bar0 + L.lead * m.beat;
+            if (L !== prevL && t + dur <= segEnd + m.beat * 0.25 && t >= sg.t0) pick = { L, t, dur };
+          }
+          if (!pick) { bar0 += m.bar; continue; }
+          const L = pick.L, rel = L.notes.map((q) => q[2]), med = [...rel].sort((x, y) => x - y)[rel.length >> 1];
+          let base = rootPc; while (base + med < target - 6) base += 12; while (base + med > target + 6) base -= 12;
+          const opts = [base - 12, base, base + 12].filter((b) => Math.abs(b + med - target) <= 10);
+          if (prevLast !== null && opts.length) base = opts.sort((x, y) => Math.abs(x + rel[0] - prevLast) - Math.abs(y + rel[0] - prevLast))[0];
+          L.notes.forEach((q, k) => {
+            const n = base + q[2], dur = Math.max(0.08, q[1] * m.beat * 0.95);
+            out2.push({ lv: 0, key: 0, first: k === 0 ? 0 : 1, strong: k === 0, final: k === L.notes.length - 1, tie: false, t: pick.t + q[0] * m.beat, n, dur, gain: (0.2 + 0.14 * q[3]) * gainMul, decay: Math.min(3, st.decay + dur), type: st.type, pan: (rnd() - 0.5) * 0.3, chord: sg.chord });
+          });
+          prevL = L; prevLast = base + rel[rel.length - 1];
+          const used = Math.ceil((pick.t + pick.dur - sg.t0) / m.bar - 1e-6);
+          bar0 = sg.t0 + (used + (rnd() < 0.4 ? 1 : 0)) * m.bar;
+        }
+      }
+      return out2;
+    };
+    let evs = styleKey === 'licks' ? lickLine() : null, bestSc = -1e9;
+    if (!evs) for (let c = 0; c < 12; c++) { const cand = build(), sc = score(cand); if (sc > bestSc) { bestSc = sc; evs = cand; } }
     evs = evs || [];
     if (ranked) for (const e of evs) e.key = rnd(); /* (drawn after the choice, so the dense line's order is its own) */
     if (ranked) { /* strong beats and phrase ends first, then the rest in a fixed random order: the first n1 are layer 1, the next n2 layer 2 */
@@ -1654,4 +1687,6 @@
   }
 
   window.ResonanceSynth = { hasTiers, lastLongPlan: () => lastLongPlan, renderStem, toWav, chordTimeline, buildPlan, buildCustomPlan, slowHarmony, KEY_ROOTS, KEYS: ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] };
+  /* Jazz licks for the 'licks' melody style (built by tools/weimar-licks.py); if the file is missing the style falls back to the generator. */
+  try { fetch('/licks.json').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.licks) window.ResonanceSynth.licks = d.licks; }).catch(() => {}); } catch { /* no fetch */ }
 })();
