@@ -19,6 +19,7 @@ const RANGES = [ /* [name pattern, lowest, highest], the first match wins */
   [/shenai|mizmar/i, 58, 91], [/er-?hu|rebab|dulcet bow/i, 55, 96], [/oud/i, 40, 81], [/shamisen/i, 52, 88], [/santur|psaltry|psaltines|cimbalon|svkiyaki/i, 48, 93], [/sitar|fragrant tar|^tar$/i, 48, 88],
   [/ney|suling|siku|panpipe/i, 55, 96], [/bagpipe|chanter/i, 65, 86], [/bali reeds|uduhachi/i, 55, 91], [/mbira|kalimba|belafon|likembe|afro mallets/i, 48, 93],
   [/male choir/i, 40, 67], [/femme choir|female choir/i, 57, 86],
+  [/glocken/i, 79, 108], [/tubular/i, 60, 77], [/music ?box/i, 60, 96], [/tinker|magic bells|bell ensemble/i, 72, 108], [/light mallet/i, 53, 96], [/bass/i, 28, 67], /* bass guitar E1 to about G4 */
   [/b3|organ|hammond/i, 36, 96], [/wurli|rhodes|tine ?ep|electric piano|e\.? ?piano/i, 28, 100],
 ];
 const rangeFor = (name) => { const r = RANGES.find(([re]) => re.test(String(name || ''))); return r ? [r[1], r[2]] : null; };

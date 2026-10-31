@@ -6,6 +6,10 @@ Usage: python3 tools/weimar-licks.py <wjazzd.db> <out.json> [--per-family 150]""
 import sqlite3, json, re, sys, statistics, bisect
 
 DB, OUT = sys.argv[1], sys.argv[2]
+SIMPLE = '--simple' in sys.argv  # short, singable, pentatonic / blues phrases only
+NMIN, NMAX = (3, 8) if SIMPLE else (5, 14)
+PENT = {'maj': {0, 2, 4, 7, 9}, 'dom': {0, 2, 3, 4, 5, 6, 7, 9, 10}, 'min': {0, 3, 5, 6, 7, 10}, 'hdim': {0, 3, 5, 6, 8, 10}, 'dim': {0, 3, 6, 9}}
+if SIMPLE: PENT['dom'] = {0, 2, 4, 7, 9, 3, 5, 6, 10}  # major pentatonic plus the blues notes
 PER = int(sys.argv[sys.argv.index('--per-family') + 1]) if '--per-family' in sys.argv else 150
 INSTR = {'as': 'alto sax', 'ss': 'soprano sax', 'ts': 'tenor sax', 'tp': 'trumpet', 'cor': 'cornet', 'cl': 'clarinet'}
 PC = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
@@ -62,16 +66,16 @@ for melid, perf, title, ins, tempo, sig in solos:
             else: ck.append(n)
         chunks.append(ck)
         for ck in chunks:
-            if not (5 <= len(ck) <= 14): continue
+            if not (NMIN <= len(ck) <= NMAX): continue
             cs = {n['chord'] for n in ck}
             if len(cs) != 1: continue
             pr = parse(ck[0]['chord'])
             if not pr: continue
             root, fam = pr
             pitches = [n['pitch'] for n in ck]
-            if max(pitches) - min(pitches) > 17: continue
+            if max(pitches) - min(pitches) > (12 if SIMPLE else 17): continue
             dur = ck[-1]['end'] - ck[0]['pos']
-            if dur > 8 or dur < 1.5 or len(ck) / dur > 3.2: continue
+            if dur > (4.5 if SIMPLE else 8) or dur < (1.2 if SIMPLE else 1.5) or len(ck) / dur > (2.6 if SIMPLE else 3.2): continue
             # relative to the root, lowest note in 0..11
             rel = [(p_ - root) for p_ in pitches]
             sh = -((min(rel)) // 12) * 12
@@ -84,6 +88,11 @@ for melid, perf, title, ins, tempo, sig in solos:
             endtone = (rel[-1] % 12) in TONES[fam]
             lasting = (ck[-1]['end'] - ck[-1]['pos']) >= 0.5
             score = (2.0 if endtone else 0) + (1.0 if lasting else 0) + steps / len(ck) * 2 - leaps * 1.0 - reps * 0.8 + (0.6 if 6 <= len(ck) <= 10 else 0) + min(rev, 2) * 1.2 - (2.5 if rev == 0 else 0)
+            pent = sum(1 for r in rel if (r % 12) in PENT[fam]) / len(rel)
+            if SIMPLE:
+                chrom = sum(1 for a, b in zip(rel, rel[1:]) if abs(b - a) == 1)
+                if pent < 0.85 or leaps or chrom > 1 or max(abs(b - a) for a, b in zip(rel, rel[1:])) > 7: continue
+                score += pent * 3 - 0.25 * len(ck) + (0.8 if rev >= 1 else 0)
             t0 = ck[0]['pos']
             cands.append(dict(fam=fam, score=round(score, 3), lead=round((ck[0]['beat'] - 1) + ck[0]['frac'], 3),
                               notes=[[round(n['pos'] - t0, 3), round(max(0.05, n['end'] - n['pos']), 3), r, round(min(1.0, max(0.45, n['vel'])), 2)] for n, r in zip(ck, rel)],
