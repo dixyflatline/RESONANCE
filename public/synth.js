@@ -36,6 +36,7 @@
   addProg('house', 'Dance / House', [[0, 'm9', 'i'], [8, 'maj9', 'VI'], [5, 'm9', 'iv'], [7, 'm7', 'v']]); /* i VI iv v: deep house stabs */
   addProg('gospel', 'Gospel', [[3, 'maj9', 'III'], [8, 'maj9', 'VI'], [7, 'm7', 'v'], [0, 'm9', 'i'], [5, 'm9', 'iv'], [10, '9', 'VII'], [3, 'maj9', 'III']]); /* I IV iii vi ii V I in F: the circle walks */
   addProg('jazz', 'Jazz', [[5, 'm9', 'iv'], [10, '9', 'VII'], [3, 'maj9', 'III'], [0, 'm9', 'i'], [5, 'm9', 'iv'], [10, '9', 'VII'], [3, 'maj9', 'III']]); /* ii V I vi ii V I in F */
+  addProg('blues', 'Blues (12-bar)', [[3, '7', 'I7'], [3, '7', 'I7'], [3, '7', 'I7'], [3, '7', 'I7'], [8, '7', 'IV7'], [8, '7', 'IV7'], [3, '7', 'I7'], [3, '7', 'I7'], [10, '7', 'V7'], [8, '7', 'IV7'], [3, '7', 'I7'], [10, '7', 'V7']]); /* the 12-bar blues in F, one chord per bar */
   addProg('lofi', 'Lo-fi / West Coast', [[3, 'maj9', 'III'], [7, 'm7', 'v'], [0, 'm9', 'i'], [5, 'm9', 'iv']]); /* I iii vi ii: smooth and jazzy */
   addProg('neosoul', 'R&B / Neo-soul', [[8, 'maj9', 'VI'], [7, 'm7', 'v'], [5, 'm9', 'iv'], [10, '9', 'VII']]); /* IV iii ii V in F: extended Rhodes-style */
   addProg('soul70', 'Soulful seventies', [[3, 'maj7', 'III'], [0, 'm7', 'i'], [5, 'm7', 'iv'], [10, '9', 'VII']]); /* I vi ii V turnaround */
@@ -586,6 +587,15 @@
     { name: 'One-drop', w: 1, bar: [[1, 1.5, 'a'], [2.5, 0.75, 'c'], [3.5, 0.5, 'a']] }, /* nothing on the downbeat */
     { name: 'Gallop', w: 1, bar: [[0, 0.75, 'a'], [0.75, 0.25, 'a'], [1.5, 0.75, 'c'], [2.25, 0.25, 'c'], [3, 0.75, 'a']] },
     { name: 'Dotted', w: 1, bar: [[0, 1.5, 'a'], [1.5, 1.5, 'c'], [3, 0.5, 'a'], [3.5, 0.5, 'o']] },
+    /* Bass by genre (rhythmic packs rhythm-bass-*): original patterns on a sixteenth grid per bar. R root, O octave, 5 fifth, L5 fifth below, 3 third (by the chord), b3, 6, b7, 4, b5, 2, A half-step approach into the next chord's root, g ghost note, '-' hold, '.' rest. p = bar patterns, f = the fill for the last bar of four, sw = where the off-beat eighth falls (0.5 straight, 0.7 shuffle). w: 0 = never picked by chance, only by name. */
+    { name: "Bass: Pop", w: 0, g: {"p": ["R - R - R - R - R - R - R - 5 -", "R - - - R - R - 5 - - - R - O -", "R - - R - - R - R - - - 5 - R -", "R - - - - - R - R - - - 5 - - R"], "f": "R - R - R - R - R - 5 - R - A -", "sw": 0.5} },
+    { name: "Bass: Rock", w: 0, g: {"p": ["R - R - R - R - R - R - R - R -", "R - R - R - R - R - R - R - b7 -", "R - R - O - R - R - R - O - R -", "R - - - R - R - - - R - R - 5 -"], "f": "R - R - R - R - R - R - 5 - A -", "sw": 0.5} },
+    { name: "Bass: Blues shuffle", w: 0, g: {"p": ["R - 3 - 5 - 6 - b7 - 6 - 5 - 3 -", "R - R - 5 - 5 - 6 - 6 - b7 - 5 -", "R - - - 3 - - - 5 - - - 6 - b7 -", "R - R - 3 - 5 - 5 - 3 - R - L5 -"], "f": "R - 3 - 5 - 6 - b7 - 6 - 5 - A -", "sw": 0.7} },
+    { name: "Bass: Soul", w: 0, g: {"p": ["R - - R - - O - R - 5 - 6 - 5 -", "R - - - R - O - - - 5 - R - 3 -", "R . R - - R . O - - 5 - 6 - 5 R", "R - - R - - 5 - 6 - - 5 - 3 - A"], "f": "R - - R - - O - R - 5 - 3 - A -", "sw": 0.5} },
+    { name: "Bass: Funk", w: 0, g: {"p": ["R - . g . . R . . g . R . . b7 g", "R . . R . g . R . . R . g . 5 b7", "R - . . R . R . . g . R . . 5 b7", "R . g . R . . O . . 5 . g . b7 ."], "f": "R . . R . g . R . . R . g . A .", "sw": 0.5} },
+    { name: "Bass: Disco", w: 0, g: {"p": ["R - O - R - O - R - O - R - O -", "R . O . R . O . R . O . R . O .", "R - . O R - . O R - . O 5 - . O", "R . O R . O . R . O R . O . 5 ."], "f": "R - O - R - O - R - O - R - 5 A", "sw": 0.5} },
+    { name: "Bass: Reggae", w: 0, g: {"p": ["R - - - . . . . R - - - . . 5 -", ". . . . R - - - . . 5 - R - - -", "R - - - - - . . R - - - 5 - R -"], "f": "R - - - . . . . R - - - 5 - A -", "sw": 0.5} },
+    { name: "Bass: Jazz walk", w: 0, g: {"walk": 1, "sw": 0.62} },
   ];
   /* The Bass of the progression packs: the long note is layer 0; the hits of layers 1 and 2 follow a rhythm template. A hit is [beat, length in beats, layer, tone: 0 root, 1 3rd, 2 5th]. */
   const MBASS_TPL = [
@@ -1071,7 +1081,31 @@
       }
       return out2;
     };
-    let evs = styleKey === 'licks' ? lickLine() : null, bestSc = -1e9;
+    /* style 'blues': real two-bar blues licks transcribed from published books (public/blues-licks.json), played in F over the 12-bar form with the swing
+       set by the transcriber's feel (off-beats at 70% of the beat; triplets are left alone). One lick per pair of bars; the lick is chosen to suit the chord. */
+    const bluesLine = () => {
+      const bank = window.ResonanceSynth && window.ResonanceSynth.blues; if (!bank) return null;
+      const SW = 0.70, out2 = []; let prev = null;
+      const warp = (b, trip) => { const k = Math.floor(b + 1e-6), f = b - k; if (trip[k]) return b; return k + (f < 0.5 ? f * 2 * SW : SW + (f - 0.5) * 2 * (1 - SW)); };
+      let fpc = ((m.root + 3) % 12 + 12) % 12, base = fpc; while (base < 62) base += 12; while (base > 74) base -= 12; /* the key note F, near F4 */
+      const nb = Math.max(1, Math.round(m.L / m.bar));
+      for (let bi = 0; bi + 1 < nb; bi += 2) {
+        const sg = segs.find((s) => s.t0 <= bi * m.bar + 1e-6 && s.t0 + s.seg > bi * m.bar + 1e-6) || segs[0];
+        const rel = ((((sg.chord[0] + m.root) - fpc) % 12) + 12) % 12, fam = rel === 5 ? 'IV' : rel === 7 ? 'V' : 'I'; /* by the chord's root: F7 -> I, Bb7 -> IV, C7 -> V (C7 holds a Bb, so its notes can't tell it from Bb7) */
+        const ok = bank.filter((L) => (L.chord === 'any' || L.chord === fam || (L.chord === 'I' && fam === 'I')) && L !== prev);
+        const list = ok.length ? ok : bank; if (rnd() < 0.15) continue;
+        const L = list[Math.floor(rnd() * list.length)]; prev = L;
+        const trip = {}; L.notes.forEach((q) => { const f = q[0] - Math.floor(q[0] + 1e-6); if (Math.abs(f - 1 / 3) < 0.03 || Math.abs(f - 2 / 3) < 0.03) trip[Math.floor(q[0] + 1e-6)] = 1; });
+        const t0 = bi * m.bar;
+        L.notes.forEach((q, k) => {
+          const a0 = warp(q[0], trip), a1 = warp(q[0] + q[1], trip), grace = !q[3];
+          const dur = grace ? 0.1 * m.beat : Math.max(0.08 * m.beat, (a1 - a0) * m.beat * 0.92);
+          out2.push({ lv: 0, key: 0, first: k === 0 ? 0 : 1, strong: k === 0, final: k === L.notes.length - 1, tie: false, t: t0 + (grace ? a0 - 0.1 : a0) * m.beat, n: base + q[2], dur, gain: (grace ? 0.14 : 0.3) * gainMul, decay: Math.min(3, st.decay + dur), type: st.type, pan: (rnd() - 0.5) * 0.2, chord: sg.chord });
+        });
+      }
+      return out2;
+    };
+    let evs = styleKey === 'licks' ? lickLine() : styleKey === 'blues' ? bluesLine() : null, bestSc = -1e9;
     if (!evs) for (let c = 0; c < 12; c++) { const cand = build(), sc = score(cand); if (sc > bestSc) { bestSc = sc; evs = cand; } }
     evs = evs || [];
     if (ranked) for (const e of evs) e.key = rnd(); /* (drawn after the choice, so the dense line's order is its own) */
@@ -1223,6 +1257,7 @@
         const root = m.root, ladder = m.plan.ladder || [root - 12, root - 5, root, root + 7], drone = m.plan.drone || [root - 12, root - 5, root];
         const pcOf = (n) => ((n % 12) + 12) % 12;
         const split = m.rules.lowSplit && m.with && m.with.bass, ownChords = m.follow && m.rules.followProg; /* (see the kit rules: with a Bass, the Sub keeps to root and fifth; it plays the melodic template's chords) */
+        const chordList = []; (ownChords ? m.forProg.bind(m) : m.forChords.bind(m))((c) => chordList.push(c));
         (ownChords ? m.forProg.bind(m) : m.forChords.bind(m))((chord, t0, seg, ci) => {
           const rr = mulberry32(hash(`${m.seed}:subtpl:${si}:${ci}`));
           const pcs = (split ? [chord[0], chord[2] ?? chord[0] + 7] : chord.slice(0, 3)).map(pcOf), soft = ownChords && !m.ambient ? [] : [...((m.plan.pad && m.plan.pad[ci]) || []), ...((m.plan.atmos && m.plan.atmos[ci]) || []), ...((m.plan.arp && m.plan.arp[ci]) || [])];
@@ -1234,6 +1269,32 @@
           if (!low.some((n) => pcOf(n - root) === pcs[0])) low = [...low, ...all.filter((n) => pcOf(n - root) === pcs[0])]; /* the chord's own root is always allowed, even against the drone: it is what a bass should play */
           let anc = low.filter((n) => pcOf(n - root) === pcs[0]); if (!anc.length) anc = low.slice(0, 1); if (!anc.length) anc = [root - 12];
           const alt = low.filter((n) => pcOf(n - root) !== pcs[0]), pool = [...new Set([...anc, ...low])].sort((x, y) => x - y);
+          if (stpl.g) { /* a bass pattern by genre: tight plucked notes, not the Sub's blooming swells */
+            const GG = stpl.g, nbar = Math.max(1, Math.round(seg / m.bar)), th = (((chord[1] ?? chord[0] + 4) - chord[0]) % 12 + 12) % 12, q3 = th === 3 ? 3 : 4, dom = chord.some((x) => (((x - chord[0]) % 12) + 12) % 12 === 10);
+            const rootN = anc[0], nxt = pcOf((chordList[(ci + 1) % chordList.length] || chord)[0]);
+            const near = (pcv, from) => { let best = from, bd = 99; for (let n = from - 7; n <= from + 7; n++) if (pcOf(n - root) === pcOf(pcv) && Math.abs(n - from) < bd) { best = n; bd = Math.abs(n - from); } return best; };
+            const OFF = { R: 0, O: 12, 5: 7, L5: -5, 3: q3, b3: 3, 6: 9, b7: 10, 4: 5, b5: 6, 2: 2 };
+            const hit = (beat, durB, n, lv, acc, ghost) => {
+              if (!m.want(lv)) return; const gn = ghost ? 0.2 : 0.7 * acc, dc = ghost ? 0.08 : Math.min(0.9, Math.max(0.14, durB * B * 1.05));
+              pluck(ctx, f, { t: t0 + beat * B, freq: mtof(n), gain: gn, decay: dc, type: 'sine' }); if (oct && !ghost) pluck(ctx, f, { t: t0 + beat * B, freq: mtof(n + 12), gain: 0.22 * acc, decay: dc * 0.7, type: 'sine' });
+            };
+            for (let bar = 0; bar < nbar; bar++) {
+              const b0 = bar * m.bpb, gbar = Math.round(t0 / m.bar) + bar, nextRoot = bar === nbar - 1 ? near(nxt, rootN) : rootN;
+              if (GG.walk) { /* jazz: four quarter notes to the bar, the last one a half step from the next root */
+                const pickT = [rootN + q3, rootN + 7, rootN + 2, rootN + (dom ? 10 : 9)], b2 = pickT[Math.floor(rr() * 3)], b3 = [rootN + 7, rootN + q3, rootN + (dom ? 10 : 7)].filter((x) => x !== b2)[Math.floor(rr() * 2)] ?? rootN + 7, ap = near(nxt, rootN) + (rr() < 0.5 ? -1 : 1);
+                [[0, rootN, 1], [1, b2, 0.8], [2, b3, 0.8], [3, ap, 0.85]].forEach(([k, n, acc]) => hit(b0 + k, 0.95, n, k === 0 ? 0 : 1, acc, false)); continue;
+              }
+              const pat = ((gbar % 4 === 3 && rr() < 0.7) ? GG.f : GG.p[Math.floor(rr() * GG.p.length)]).split(' ');
+              for (let i = 0; i < 16; i++) {
+                const tk = pat[i]; if (!tk || tk === '.' || tk === '-') continue; let j = i + 1; while (j < 16 && pat[j] === '-') j++;
+                const beat = b0 + Math.floor(i / 4) + (i % 4 === 2 && GG.sw !== 0.5 ? GG.sw : (i % 4) / 4), durB = (j - i) * 0.25 * 0.92;
+                if (tk === 'g') hit(beat, 0.08, rootN, 2, 1, true);
+                else if (tk === 'A') hit(beat, durB, near(nxt, rootN) + (rr() < 0.5 ? -1 : 1), 2, 0.9, false);
+                else { let n = rootN + (OFF[tk] ?? 0); while (n > hi + 12) n -= 12; hit(beat, durB, n, i % 4 === 0 ? 0 : 1, i % 4 === 0 ? 1 : 0.8, false); }
+              }
+            }
+            return;
+          }
           const W = Math.round(seg / B); let kStep = 0;
           const evs = [];
           if (si === 0) evs.push([0, W, 'a']); /* Long line: one long root per chord */
@@ -1248,7 +1309,7 @@
             if (m.want(0)) note(t0 + b * B, d * B, n, { attack: Math.min(0.3, d * B * 0.3), release: 0.9 + r2 * 0.8 });
           }
         });
-        extras(); return;
+        if (!stpl.g) extras(); return;
       }
       if (strict) { if (m.want(0)) for (let b = 0; b < nBars; b++) note(b * m.bar, m.bar, m.plan.sub[b % m.plan.sub.length], { attack: 0.35, release: 0.35 }); extras(); return; }
       for (let c = 0; c < Math.round(m.L / (B * m.plan.chordBeats)); c++) f.frequency.setValueAtTime(150 + m.rnd() * 110, c * B * m.plan.chordBeats);
@@ -1689,4 +1750,5 @@
   window.ResonanceSynth = { hasTiers, lastLongPlan: () => lastLongPlan, renderStem, toWav, chordTimeline, buildPlan, buildCustomPlan, slowHarmony, KEY_ROOTS, KEYS: ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] };
   /* Jazz licks for the 'licks' melody style (built by tools/weimar-licks.py); if the file is missing the style falls back to the generator. */
   try { fetch('/licks.json').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.licks) window.ResonanceSynth.licks = d.licks; }).catch(() => {}); } catch { /* no fetch */ }
+  try { fetch('/blues-licks.json').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.licks) window.ResonanceSynth.blues = d.licks; }).catch(() => {}); } catch { /* no fetch */ }
 })();

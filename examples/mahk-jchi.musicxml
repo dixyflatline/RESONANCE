@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="3.1">
+<work><work-title>Mahk Jchi (Ulali): chord chart, A minor</work-title></work>
+<identification><encoding><software>chord symbols from a Songsterr chord page; one chord per bar assumed</software></encoding></identification>
+<part-list><score-part id="P1"><part-name>Chords</part-name></score-part></part-list>
+<part id="P1">
+<measure number="1">
+<attributes><divisions>1</divisions><key><fifths>0</fifths><mode>minor</mode></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+<direction placement="above"><direction-type><rehearsal>A</rehearsal></direction-type></direction>
+<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>
+<harmony><root><root-step>A</root-step></root><kind text="m">minor</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="2">
+<harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="3">
+<harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="4">
+<harmony><root><root-step>A</root-step></root><kind text="m">minor</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="5">
+<harmony><root><root-step>A</root-step></root><kind text="m">minor</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="6">
+<harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="7">
+<harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="8">
+<harmony><root><root-step>A</root-step></root><kind text="m">minor</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+<barline location="right"><bar-style>light-heavy</bar-style><repeat direction="backward"/></barline>
+</measure>
+<measure number="9">
+<direction placement="above"><direction-type><rehearsal>B</rehearsal></direction-type></direction>
+<harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="10">
+<harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="11">
+<harmony><root><root-step>F</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="12">
+<harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="13">
+<harmony><root><root-step>E</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="14">
+<harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="15">
+<harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="16">
+<harmony><root><root-step>F</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="17">
+<harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="18">
+<harmony><root><root-step>A</root-step></root><kind text="m">minor</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="19">
+<harmony><root><root-step>F</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="20">
+<harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="21">
+<harmony><root><root-step>A</root-step></root><kind text="m">minor</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="22">
+<direction placement="above"><direction-type><rehearsal>C</rehearsal></direction-type></direction>
+<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>
+<harmony><root><root-step>A</root-step></root><kind text="m">minor</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="23">
+<harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="24">
+<harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="25">
+<harmony><root><root-step>A</root-step></root><kind text="m">minor</kind></harmony>
+<note><rest/><duration>4</duration><type>whole</type></note>
+<barline location="right"><bar-style>light-heavy</bar-style><repeat direction="backward"/></barline>
+</measure>
+</part>
+</score-partwise>

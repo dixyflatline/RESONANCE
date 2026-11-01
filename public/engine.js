@@ -17,6 +17,7 @@
   let cfg = null;          // config from server
   let ctx = null;          // AudioContext
   let t0 = 0;              // master timeline origin
+  let songOn = false, precount = null; // the song: false until Start song (instruments you switch on are only armed); precount = { t0, bl } during the four-beat count-in
   let master, brightness, analyserMaster, compNode;
   const stems = new Map(); // id -> { def, buffer, bus, analyser, voice, stopUntil, level }
   let desired = new Set(); // server's desired active set
@@ -204,7 +205,7 @@
       const cur = xyState[id];
       if (!cur || cur.x !== p.x || cur.y !== p.y || cur.v !== p.v) onXY(Number(id), p);
     }
-    desired = new Set(s.active);
+    desired = new Set(s.active); songBtn();
     if (!!s.kitPending !== !!kitPendingNow) { kitPendingNow = s.kitPending; kitBar(); if (kitPendingNow) toast('kit', 'work', `Changing sounds: ${kitPendingNow.roles.length ? kitPendingNow.roles.join(' + ') + ' fading out…' : 'applying…'}`); }
     playsState = s.plays || {};
     if (pendingStop && desired.size) endStop(`Stopped, but ${desired.size} stem${desired.size > 1 ? 's were' : ' was'} started again`); /* someone tapped during the fade: don't leave a stale "Stopping…" message */
@@ -659,6 +660,7 @@
   }
   function nextBoundary(unit = unitLen()) {
     const now = ctx.currentTime;
+    if (now + LEAD < t0) return t0; /* before the song's first bar (the count-in): everything enters on bar 1 */
     const k = Math.floor((now + LEAD - t0) / unit) + 1;
     return t0 + k * unit;
   }
@@ -763,7 +765,7 @@
     for (const [id, st] of stems) {
       if (!st.buffer) continue;
       const want = desired.has(id);
-      if (want && !st.voice) { st.voice = startVoice(st, st.def.oneShot ? nextBoundary(barLen()) : when); /* a strike always lands on a bar line */
+      if (want && !st.voice && songOn) { st.voice = startVoice(st, st.def.oneShot ? nextBoundary(barLen()) : when); /* a strike always lands on a bar line */
         if (st.roll) sched[id] = +((when - t0) / beatLen()).toFixed(3); } /* the phones' piano roll shows where the layer comes in (in beats on the same clock as the ticks) */
       else if (!want && st.voice) {
         if (st.voice.end && st.voice.end <= ctx.currentTime) { st.voice = null; st.stopUntil = 0; } /* a finished strike: nothing to fade */
@@ -841,6 +843,7 @@
     if (!ctx) return;
     cancelFinale();
     for (const st of stems.values()) if (st.voice) { st.stopUntil = stopVoice(st.voice, ctx.currentTime + LEAD, st); st.voice = null; }
+    songIdle();
   }
 
   function applyBrightness(v) {
@@ -886,11 +889,12 @@
   }
   function rollViewFor(id) { /* the pad's piano roll, the same view the phones get: where the notes are now, and when a layer that was just switched on comes in */
     const st = stems.get(id), r = st && st.roll; if (!r || !started || !ctx) return null;
-    const now = ctx.currentTime, bl = beatLen(), pos = (now - t0) / bl, on = desired.has(id), xy = xyState[id] || ResonanceXY.XY_DEFAULT;
+    const now = ctx.currentTime, bl = beatLen(), pos = songOn ? (now - t0) / bl : 0, on = desired.has(id), xy = xyState[id] || ResonanceXY.XY_DEFAULT;
     const sounding = (st.voice && st.voice.start <= now) || st.stopUntil > now;
     let mode = 'off', start = null, label = 'Off';
     if (sounding) { mode = 'playing'; label = on ? 'Playing' : 'Fading out'; }
     else if (on && st.voice && st.voice.start > now) { mode = 'waiting'; start = (st.voice.start - t0) / bl; const left = Math.max(0, start - pos); label = left < 1 ? 'Starting' : `Starts in ${Math.ceil(left)} beat${Math.ceil(left) > 1 ? 's' : ''}`; }
+    if (mode === 'off' && on && !songOn) label = 'Armed: starts with the song';
     return { notes: r.notes, beats: r.beats, pos, bpb: cfg.beatsPerBar || 4, color: st.def.color || '#8fb8ff', mode, start, label, gains: st.def.complexity ? [1, ResonanceXY.layerGain(xy.x, 0), ResonanceXY.layerGain(xy.x, 1)] : [1, 0, 0] };
   }
   async function varyStem(id, btn) { /* "New variation" on one instrument: only its stem is rendered again, with a seed of its own, and swapped in on the next bar */
@@ -908,20 +912,51 @@
   function sendAllRolls() { for (const st of stems.values()) sendRoll(st); }
   function setBuffers(results) { for (const [id, buf] of results) if (buf) setBuf(stems.get(id), buf); }
 
+  // ---------------- The song: Start song, the count-in, and Stop all (back to bar 1) ----------------
+  function songBtn() {
+    const b = $('#startSong'), h = $('#songHint'); if (!b) return;
+    b.textContent = precount ? 'Count-in…' : songOn ? 'Song running' : 'Start song'; b.disabled = !!precount || songOn;
+    if (h) { h.hidden = songOn || !!precount; h.textContent = desired.size ? `${desired.size} instrument${desired.size > 1 ? 's' : ''} armed. Press Start song: a four-beat count-in, then they all enter on bar 1.` : 'Song not started. Switch on the instruments for bar 1, then press Start song.'; }
+  }
+  function songIdle() { /* Stop all finished (or a pack change): the progression stops and the next song begins again at bar 1 */
+    if (!songOn && !precount) return;
+    songOn = false; precount = null; lastBeat = -1; runStart = null; $('#pos').textContent = '–.–'; const p = $('#precount'); if (p) p.hidden = true; songBtn(); updateRunInfo();
+  }
+  function precountTick(now) { /* the four beats before bar 1 flash on screen: 1 2 3 4, then the song */
+    const p = $('#precount'); if (!p || !precount) return;
+    const k = Math.floor((now - (precount.t0 - 4 * precount.bl)) / precount.bl);
+    if (now >= precount.t0) { precount = null; p.hidden = true; songBtn(); return; }
+    if (k >= 0 && k !== precount.shown) { precount.shown = k; p.hidden = false; p.innerHTML = `<span>${k + 1}</span>`; }
+  }
+  async function startSong() {
+    if (!started || !ctx) { toast('song', 'err', 'Start the engine first.'); return; }
+    if (songOn || precount) return;
+    if (rendering || switching || freshening) { toast('song', 'err', 'Still rendering: try again in a moment.'); return; }
+    if (stale) { await freshen(); }
+    const bl = beatLen(), tStart = ctx.currentTime + 0.2 + 4 * bl;
+    t0 = tStart; lastBeat = -1; runStart = null; runEnded = false; songOn = true; precount = { t0: tStart, bl, shown: -1 };
+    const sched = {};
+    for (const [id, st] of stems) if (st.buffer && desired.has(id) && !st.voice) { st.voice = startVoice(st, tStart); if (st.roll) sched[id] = 0; }
+    if (Object.keys(sched).length) send({ type: 'sched', at: sched });
+    send({ type: 'newShow' }); songBtn(); toast('song', 'ok', `✓ Song starts after ${4} beats (${Math.round(4 * bl * 10) / 10} s)`);
+  }
+
   // ---------------- Clock loop: UI + reporting ----------------
   let lastBeat = -1;
   function clockLoop() {
     const now = ctx.currentTime;
     const pos = now - t0;
-    if (pos < 0) return;
-    const beatIdx = Math.floor(pos / beatLen());
-    if (beatIdx !== lastBeat) {
-      lastBeat = beatIdx;
-      const bpb = cfg.beatsPerBar;
-      const bar = Math.floor(beatIdx / bpb) % 8 + 1, beat = (beatIdx % bpb) + 1;
-      $('#pos').textContent = `${bar}.${beat}`;
-      send({ type: 'tick', bar, beat, bpb, n: beatIdx, bpm: cfg.tempo }); /* n = beats since the loop start: the phones' piano roll runs on it */
-      updateRunInfo();
+    if (precount) precountTick(now);
+    if (songOn && pos >= 0) {
+      const beatIdx = Math.floor(pos / beatLen());
+      if (beatIdx !== lastBeat) {
+        lastBeat = beatIdx;
+        const bpb = cfg.beatsPerBar;
+        const bar = Math.floor(beatIdx / bpb) % 8 + 1, beat = (beatIdx % bpb) + 1;
+        $('#pos').textContent = `${bar}.${beat}`;
+        send({ type: 'tick', bar, beat, bpb, n: beatIdx, bpm: cfg.tempo }); /* n = beats since the loop start: the phones' piano roll runs on it */
+        updateRunInfo();
+      }
     }
     const playing = [];
     for (const [id, st] of stems) {
@@ -938,8 +973,8 @@
       let fo = 0; for (const st of stems.values()) if (st.voice) fo = Math.max(fo, fadeOut(st));
       if (now >= runStart + runs * cycleSec() - fo - exitSpan() - beatLen()) { runEnded = true; send({ type: 'stopAll' }); }
     }
-    if (runEnded && !playing.length) runStart = null;
-    if (pendingStop && !playing.length) endStop('All stems stopped');
+    if (runEnded && !playing.length) { runStart = null; songIdle(); }
+    if (pendingStop && !playing.length) { endStop('All stems stopped'); songIdle(); }
     const key = playing.join(',');
     if (key !== lastPlayingSent) { lastPlayingSent = key; send({ type: 'playing', playing }); renderRows(); }
   }
@@ -1180,7 +1215,7 @@
     g2.setTransform(dpr, 0, 0, dpr, 0, 0);
     g2.fillStyle = 'rgba(10,12,20,0.22)'; g2.fillRect(0, 0, w, h);
     const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.42;
-    const now = ctx.currentTime, pos = now - t0;
+    const now = ctx.currentTime, pos = songOn ? now - t0 : 0; /* before Start song (and after Stop all) the chord display and the beat ring wait at bar 1 */
     if (pos >= 0 && !switching) updateChords(pos);
     const beatPhase = ((pos / beatLen()) % 1 + 1) % 1;
     const barPhase = ((pos / barLen()) % 1 + 1) % 1;
@@ -1278,6 +1313,8 @@
     const b = $('#kitBtn'); if (!b) return;
     const k = cfg && cfg.pack && cfg.pack.kit;
     b.textContent = kitPendingNow ? 'Changing…' : k ? 'Favorite: ' + k.name : 'Kit · Templates…'; b.classList.toggle('busy', !!kitPendingNow);
+    const t = $('#kitTpl'), tp = cfg && cfg.pack && cfg.pack.tpl; /* the live templates, under the picker */
+    if (t) { if (tp) { t.hidden = false; t.innerHTML = `<span>Melodic: <b>${esc(tp.melodic)}</b></span> · <span>Rhythmic: <b>${esc(tp.rhythmic)}</b></span>`; t.title = tp.custom ? 'The templates loaded with Kit · Templates' : 'The live pack plays its own stems'; } else t.hidden = true; }
   }
   let kitPendingNow = null;
   async function loadKits() {
@@ -1373,7 +1410,8 @@
   $('#fadeOut').addEventListener('input', (e) => { fadeOutSec = Number(e.target.value); showFade(); });
   $('#vol').addEventListener('input', (e) => master && master.gain.setTargetAtTime(Number(e.target.value), ctx.currentTime, 0.05));
   $('#bright').addEventListener('input', (e) => send({ type: 'param', name: 'brightness', value: Number(e.target.value) }));
-  $('#stopAll').addEventListener('click', () => { const n = [...stems.values()].filter((s) => s.voice).length; send({ type: 'stopAll' }); if (n) { pendingStop = true; clearTimeout(stopTimer); stopTimer = setTimeout(() => { if (pendingStop) endStop('Stop finished'); }, 90000); toast('stop', 'work', `Stopping ${n} stem${n > 1 ? 's' : ''}, leaving in order, one group per bar…`); btnState($('#stopAll'), 'Stopping…', 'work'); } else toast('stop', 'ok', '✓ Nothing was playing'); });
+  $('#stopAll').addEventListener('click', () => { const n = [...stems.values()].filter((s) => s.voice).length; send({ type: 'stopAll' }); if (n) { pendingStop = true; clearTimeout(stopTimer); stopTimer = setTimeout(() => { if (pendingStop) endStop('Stop finished'); }, 90000); toast('stop', 'work', `Stopping ${n} stem${n > 1 ? 's' : ''}, leaving in order, one group per bar…`); btnState($('#stopAll'), 'Stopping…', 'work'); } else toast('stop', 'ok', '✓ Nothing was playing'); songIdle(); });
+  $('#startSong').addEventListener('click', startSong);
   $('#regen').addEventListener('click', async () => { const k = $('#key').value, s0 = seed; key = k; varSeed.clear(); seed = Math.floor(Math.random() * 1e6); if (!(await regenerate(cfg.tempo, 'New variation', $('#regen')))) seed = s0; else saveSettingsSoon(); });
   $('#key').addEventListener('change', async () => { const prev = key; key = $('#key').value; if (!(await regenerate(cfg.tempo, `Key ${key}`, $('#key')))) { key = prev; $('#key').value = prev; } });
   $('#export').addEventListener('click', () => {

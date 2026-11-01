@@ -271,9 +271,15 @@ function json(res, obj) {
 // ---- WebSocket hub -------------------------------------------------------
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1024 * 1024 } /* the engine sends each stem's notes (about 10 KB) for the phones' piano roll; phones' own messages are capped below */);
 
+/** The names of the live Melodic and Rhythmic templates (a role nobody picked plays the live pack's own stems), shown next to the template picker. */
+function templateNames() {
+  const nm = (role) => { const id = activePicks && activePicks[role]; const p = id ? packList.find((q) => q.id === id) : null; return p ? p.name : "Pack's own"; };
+  return { melodic: nm('melodic'), rhythmic: nm('rhythmic'), custom: !!(activePicks && (activePicks.melodic || activePicks.rhythmic)) };
+}
+
 function publicConfig() {
   return {
-    pack: { id: active.id, name: active.name, description: active.description, rev: kitRev, settings: currentSettings(), kit: activeKit ? { id: activeKit.id, name: activeKit.name, micro: activeKit.micro || null } : null },
+    pack: { id: active.id, name: active.name, description: active.description, rev: kitRev, settings: currentSettings(), tpl: templateNames(), kit: activeKit ? { id: activeKit.id, name: activeKit.name, micro: activeKit.micro || null } : null },
     tempo: active.tempo, beatsPerBar: active.beatsPerBar, quantize: config.quantize,
     fade: config.fade, fadeIn: config.fadeIn, fadeOut: config.fadeOut, key: active.key, mode: active.mode, seed: active.seed,
     stems: active.stems, groups: (active.groups || []).map(publicGroup), lanUrls: lanUrls(), build: buildId(),

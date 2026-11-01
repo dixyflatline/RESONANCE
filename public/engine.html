@@ -70,6 +70,7 @@
   .kitmix { margin-top:10px; } .kitmix .label { font-size:12px; color:var(--muted); display:block; margin-bottom:4px; } .kitmix select { width:100%; }
   .kitvoices { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:8px; font-size:12px; color:var(--muted); } .kitvoices .kv b { color:var(--text, #dfe6f5); font-weight:600; margin-right:4px; } .kitone select { width:100%; }
   .kitedit { margin-top:10px; border:1px solid var(--line); border-radius:10px; padding:8px 10px; } .kitedit summary { cursor:pointer; font-size:12px; color:var(--muted); } .kitgrid { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; } .kitgrid label { display:flex; flex-direction:column; gap:3px; } .kitgrid select { width:100%; min-width:0; } #skSave { flex:none; background:#27406e; border-color:#3d5f9c; }
+  .kittpl { margin:-4px 0 8px; font-size:12px; color:var(--muted); line-height:1.5; } .kittpl b { color:var(--text); font-weight:600; } .kittpl span { white-space:nowrap; }
   #kitBtn { padding:5px 12px; font-size:12px; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #kitBtn.busy { border-color:var(--accent); box-shadow:0 0 10px rgba(127,179,255,.35); }
   #packList { overflow:auto; padding:14px 18px; display:flex; flex-direction:column; gap:12px; }
   .sheet > footer { padding:10px 18px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
@@ -115,6 +116,8 @@
   #progress { color:var(--muted); min-height:1.4em; }
   #alert { background:#3b1d1d; border:1px solid #6b2e2e; color:#ffcfc7; padding:8px 10px; border-radius:8px; }
   .danger { background:#3a1b22; border-color:#6b2e3c; }
+  .startsong { background:#16352a; border-color:#2e6b52; } .startsong:disabled { opacity:.55; }
+  #precount { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:60; background:rgba(8,12,24,.35); } #precount[hidden] { display:none; } #precount span { font:700 34vmin/1 ui-monospace,Menlo,monospace; color:#fff; text-shadow:0 0 60px var(--accent); animation:pcflash .9s ease-out forwards; } @keyframes pcflash { from { opacity:1; transform:scale(1.12); } to { opacity:.12; transform:scale(.88); } }
   #menuBtn, #menuClose { padding:4px 10px; font-size:18px; line-height:1; }
   #scrim { position:fixed; inset:0; z-index:950; background:rgba(6,8,14,.55); } #scrim[hidden] { display:none; }
   #drawer { position:fixed; top:0; left:0; bottom:0; width:340px; max-width:92vw; z-index:960; background:var(--panel); border-right:1px solid var(--line); padding:18px; overflow:auto; display:flex; flex-direction:column; gap:20px; transform:translateX(-102%); transition:transform .22s ease; box-shadow:6px 0 30px rgba(0,0,0,.4); }
@@ -175,6 +178,7 @@
 
   <div class="row"><span class="label">Position (bar.beat)</span><span><span id="conn" class="bad">connecting…</span> · <span id="clients">0</span> phones</span></div>
   <div class="row"><span id="pos">–.–</span><span id="tempo" class="label"></span></div>
+  <div id="songHint" class="label" style="margin:2px 0 6px"></div>
   <div id="xmlBox">
     <span class="label">Chord chart (MusicXML)</span>
     <div class="grid2"><button id="xmlPick" type="button" title="Pick a .musicxml, .xml or .mxl file with chord symbols from this computer or a synced drive folder">Choose file…</button><button id="xmlReset" type="button" title="Go back to the built-in progression">Built-in progression</button></div>
@@ -218,11 +222,13 @@
   <button id="export" title="Download the generated stems as WAV loops">Export WAVs</button>
   <div id="dock">
     <button id="regen" hidden title="New random seed: new melodies, bells, arp, bass and rhythm details. Swaps in on the next bar.">New variation</button>
-    <button id="stopAll" class="danger">Stop all</button>
+    <button id="startSong" class="startsong" title="Start the chord progression at bar 1 after a four-beat count-in. The instruments you have switched on enter together on bar 1.">Start song</button>
+    <button id="stopAll" class="danger" title="Fade everything out and put the song back at bar 1">Stop all</button>
   </div>
 </aside>
 <section id="fxpanel" aria-label="Microcosm effect">
   <div class="row"><h1>MICROCOSM<small>granular effect · two boxes</small></h1><button id="kitBtn" type="button" title="Kit (the sound), templates (the notes) and favorites (saved combinations)">Kit · Templates…</button></div>
+  <div id="kitTpl" class="kittpl" hidden></div>
   <div class="fxhint" id="fxIdle">Start the engine to use the effect.</div>
   <div class="fxlive">
     <div class="fxtabs" id="fxTabs" role="tablist"></div>
@@ -292,5 +298,6 @@
 <script src="musicxml.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="engine.js"></script>
+<div id="precount" hidden aria-live="assertive"></div>
 </body>
 </html>
