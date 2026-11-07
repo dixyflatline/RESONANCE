@@ -4,7 +4,8 @@
 // --page: also check that the audience page hosted elsewhere (Netlify) loads and points at this show's address.
 // Run it from any device or network (best: a phone's hotspot with the Wi-Fi of this machine off).
 // It checks: the audience page loads, a phone can open the WebSocket and get the show's settings, the round-trip time,
-// and that the operator tools stay closed to strangers (set ENGINE_KEY on the server for a public show).
+// and that everything except the audience page stays closed to strangers (the server must run with PUBLIC_URL and ENGINE_KEY).
+// The key is optional; give it to also check that the operator can get in. Note: use a throwaway wrong key never; 5 wrong keys lock an address out for a minute.
 const { WebSocket } = require('ws');
 
 const args = process.argv.slice(2);
@@ -58,49 +59,65 @@ const firstMessage = (ws, type, ms = 8000) => new Promise((resolve) => {
     } catch (e) { bad('hosted page unreachable: ' + e.message); }
   }
 
-  // 2. A phone joins
+  // 2. A phone joins (the audience gate starts CLOSED in public mode: press "Audience: CLOSED" in the engine menu to open the room)
   let phone = await open('role=client');
-  if (phone.error || phone.closed) bad(`a phone could not open the WebSocket (${phone.error || 'closed ' + phone.closed})`);
+  let gateClosed = false;
+  if (phone.closed === 4004) { gateClosed = true; warn('the audience gate is CLOSED, so phones are told to wait. That is right before the show; open it in the engine menu to test a full join.'); }
+  else if (phone.error || phone.closed) bad(`a phone could not open the WebSocket (${phone.error || 'closed ' + phone.closed})`);
   else {
     const cfg = await firstMessage(phone.ws, 'config');
     if (cfg) {
       ok(`a phone can join and gets the settings (${cfg.stems ? cfg.stems.length : '?'} instruments, ${cfg.tempo} BPM)`);
       if (cfg.publicUrl) ok(`server PUBLIC_URL is ${cfg.publicUrl}${cfg.publicUrl.replace(/\/$/, '') === base ? '' : ' (differs from the address checked)'}`);
       else warn('server has no PUBLIC_URL: the engine QR code would still show the Wi-Fi address');
+      if (cfg.lanUrls && cfg.lanUrls.length) warn('the server tells phones its Wi-Fi addresses: it is not in public mode (set PUBLIC_URL)');
     } else bad('connected, but no settings arrived');
-    phone.ws.close();
   }
 
-  // 3. Round trip, over the listening socket (answers clock requests)
-  const ls = await open('role=listener');
-  if (ls.error || ls.closed) bad('could not open the clock socket: ' + (ls.error || ls.closed));
-  else {
+  // 3. Round trip: a WebSocket ping when a phone is in; otherwise the time to be told "closed"
+  {
     const rtts = [];
-    ls.ws.on('message', (d) => { try { const m = JSON.parse(d); if (m.type === 'time') rtts.push(Date.now() - m.c); } catch { /* ignore */ } });
-    for (let i = 0; i < pings; i++) { ls.ws.send(JSON.stringify({ type: 'time', c: Date.now() })); await new Promise((r) => setTimeout(r, 250)); }
-    await new Promise((r) => setTimeout(r, 600));
+    if (!gateClosed && phone.ws && phone.ws.readyState === 1) {
+      let t0 = 0; phone.ws.on('pong', () => rtts.push(Date.now() - t0));
+      for (let i = 0; i < pings; i++) { t0 = Date.now(); phone.ws.ping(); await new Promise((r) => setTimeout(r, 300)); }
+    } else {
+      for (let i = 0; i < pings; i++) { const t0 = Date.now(); const o = await open('role=client'); if (o.closed === 4004) rtts.push(Date.now() - t0); await new Promise((r) => setTimeout(r, 200)); }
+    }
     if (rtts.length) {
       const s = [...rtts].sort((a, b) => a - b), med = s[Math.floor(s.length / 2)], max = s[s.length - 1];
       (med < 250 ? ok : warn)(`round trip: median ${med} ms, worst ${max} ms (${rtts.length}/${pings} answered)`);
-    } else bad('no clock answers came back');
-    ls.ws.close();
+    } else bad('no answers came back');
   }
+  if (phone.ws) try { phone.ws.close(); } catch { /* gone */ }
 
-  // 4. Operator tools stay closed to strangers
-  try {
-    const r = await fetch(base + '/rehearsal', { redirect: 'manual' });
-    if (r.status === 404) ok('/rehearsal is closed without the key'); else bad(`/rehearsal answered ${r.status} without the key`);
-  } catch (e) { warn('could not test /rehearsal: ' + e.message); }
+  // 4. Everything except the audience page stays closed to strangers
+  const closedTo = async (path, what) => {
+    try { const r = await fetch(base + path, { redirect: 'manual' }); if (path === '/rehearsal' && r.status === 200 && /^(localhost|127\.|\[::1\])/.test(new URL(base).host)) warn('/rehearsal opens here because you are testing from this machine (it only shows a key box). Test again with the public address.'); else if (r.status === 404 || r.status === 401 || r.status === 403) ok(`closed to strangers: ${what}`); else bad(`${what} answered ${r.status} to a stranger: is the server in public mode (PUBLIC_URL and ENGINE_KEY set)?`); }
+    catch (e) { warn(`could not test ${what}: ${e.message}`); }
+  };
+  await closedTo('/rehearsal', '/rehearsal');
+  await closedTo('/engine', 'the engine page');
+  await closedTo('/soundkits/analog.json', 'the sound kits');
+  await closedTo('/packs/', 'the sample packs');
+  await closedTo('/api/packs', '/api/packs');
+  await closedTo('/api/state', '/api/state');
+  await closedTo('/config.json', 'config.json');
+  try { const r = await fetch(base + '/%E0%A4%A'); if (r.status < 500) ok('a malformed address is refused politely'); else bad('a malformed address got ' + r.status); } catch (e) { bad('a malformed address broke the connection: ' + e.message); }
+  try { const r = await fetch(base + '/', { redirect: 'manual' }); r.ok ? ok('and the server is still up afterwards') : bad('server answered ' + r.status + ' after a malformed address'); } catch (e) { bad('the server stopped answering after a malformed address: ' + e.message); }
   const eng = await open('role=engine&standby=1');
   if (!eng.error && !eng.closed) eng.closed = await new Promise((res) => { eng.ws.on('close', (c) => res(c)); setTimeout(() => res(0), 1500); }); // the server accepts the upgrade, then closes with 4001
   if (eng.closed === 4001) ok('the engine socket refuses a connection without the key');
   else if (!eng.error && !eng.closed) { bad('the engine socket opened WITHOUT a key: set ENGINE_KEY on the server before a public show'); eng.ws.close(); }
   else warn(`engine socket test unclear (${eng.error || 'closed ' + eng.closed})`);
+  const lis = await open('role=listener');
+  if (!lis.error && !lis.closed) lis.closed = await new Promise((res) => { lis.ws.on('close', (c) => res(c)); setTimeout(() => res(0), 1500); });
+  if (lis.closed === 4003) ok('the listening socket is closed to strangers'); else warn('the listening socket is open to strangers (harmless, but public mode closes it)');
 
   // 5. With the key, the operator can get in
   if (key) {
     const e2 = await open('role=engine&standby=1&key=' + encodeURIComponent(key));
     if (!e2.error && !e2.closed) { ok('the engine socket accepts your key'); e2.ws.close(); } else bad('the engine socket rejected your key (' + (e2.error || e2.closed) + ')');
+    try { const r = await fetch(base + '/api/state', { headers: { 'x-engine-key': key } }); r.ok ? ok('the operator pages accept your key') : bad('/api/state with your key answered ' + r.status); } catch (e) { bad('key test failed: ' + e.message); }
   }
 
   console.log(`\n${failed ? 'NOT READY' : 'READY'}: ${failed} failed, ${warned} warning(s)`);

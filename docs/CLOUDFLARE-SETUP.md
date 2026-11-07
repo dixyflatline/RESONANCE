@@ -58,11 +58,14 @@ Run these in Terminal on the Mac, inside `resonance-poc`.
 
 ## Part 5. Each show
 
-1. Terminal 1: `ENGINE_KEY=<a long secret> PUBLIC_URL=https://play.01melody.com npm start`
+0. Make a new key for this show: `npm run keygen`. Copy it somewhere private (not git, not the poster).
+1. Terminal 1: `ENGINE_KEY=<the key> PUBLIC_URL=https://play.01melody.com npm start`. The server refuses to start without a strong key.
 2. Terminal 2: `npm run tunnel`
-3. On the laptop open `http://localhost:8080/engine?key=<the secret>` and start the engine. The ☰ menu QR code now encodes `https://play.01melody.com/`.
-4. Phone test: turn Wi-Fi off, scan the QR code with mobile data, play with a pad.
-5. From any machine: `npm run check-public -- https://play.01melody.com --key=<the secret>` should say READY.
+3. On the laptop open `http://localhost:8080/engine?key=<the key>` and start the engine. The ☰ menu QR code now encodes `https://play.01melody.com/`.
+4. When the show begins, open the ☰ menu and press **Audience: CLOSED · press to open to the audience**. Until then phones that scan the code wait on a "show has not opened yet" message and join by themselves when you open it.
+5. Phone test: turn Wi-Fi off, scan the QR code with mobile data, play with a pad.
+6. From any machine: `npm run check-public -- https://play.01melody.com --key=<the key>` should say READY.
+7. After the show: close the gate, stop the tunnel (Ctrl-C in Terminal 2). See "Security" in `docs/PUBLIC-ACCESS.md`.
 
 ## Troubleshooting
 
@@ -73,3 +76,7 @@ Run these in Terminal on the Mac, inside `resonance-poc`.
 | Website down after the nameserver change | A website record is missing or still orange in Cloudflare, or nameservers are not active yet. |
 | Email stopped | A mail record (MX, SPF, DKIM) was not copied to Cloudflare. |
 | The tunnel will not start at a venue | The venue network blocks the tunnel's outbound port 7844. Use your own hotspot or an iPhone tether for the laptop. |
+| The server stops at start and says the key is missing or too short | Public mode needs a strong `ENGINE_KEY`. Run `npm run keygen` and use its output. |
+| The page says "The show has not opened yet" | The audience gate is closed. Press **Audience** in the engine's ☰ menu. |
+| The engine page answers "Public show: open the engine as /engine?key=…" | Add `?key=<the key>` to the address once; the browser then remembers it for 12 hours. |
+| Your own phone is locked out after typing the key wrong | Five wrong keys lock an address for a minute; wait, or use the laptop itself (it is never locked out). |

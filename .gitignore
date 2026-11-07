@@ -8,3 +8,6 @@ stems/
 *.log
 state/
 soundkits/sf-*/
+.cloudflared/
+cert.pem
+*.pem

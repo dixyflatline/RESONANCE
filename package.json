@@ -12,7 +12,8 @@
     "audit-kits": "node tools/audit-kits.js",
     "tunnel": "cloudflared tunnel run resonance",
     "build-netlify": "node tools/build-netlify.js",
-    "check-public": "node tools/check-public.js"
+    "check-public": "node tools/check-public.js",
+    "keygen": "node tools/keygen.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

@@ -131,13 +131,13 @@ window.addEventListener('error', function (e) {
   /* Where the show's server is: this page's own host by default, or the address in show-config.js when the page is hosted elsewhere (Netlify) and the show runs behind a tunnel. */
   const SHOW_WS = (window.RESONANCE_SERVER || '').replace(/\/+$/, '') || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
   const SHOW_HOST = SHOW_WS.replace(/^wss?:\/\//, '');
-  let hung = false;
+  let hung = false, waiting = false, full = false;
   function connect() {
     ws = new WebSocket(`${SHOW_WS}/ws?role=client`);
     const mine = ws; /* a handshake that never completes (some tablets and Wi-Fi setups) is dropped after 6 s and tried again, saying so */
     setTimeout(() => { if (mine === ws && mine.readyState === 0) { hung = true; try { mine.close(); } catch (e) { /* already closed */ } status(); } }, 6000);
     ws.onopen = () => { hung = false; status(); };
-    ws.onclose = () => { status(); setTimeout(connect, 1000); };
+    ws.onclose = (e) => { waiting = e.code === 4004; full = e.code === 4005; status(); setTimeout(connect, waiting ? 4000 : full ? 8000 : 1000); }; /* 4004: the show is not open yet; 4005: the room is full. Either way this page keeps trying */
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.type === 'config') {
@@ -168,7 +168,7 @@ window.addEventListener('error', function (e) {
 
   function status() {
     const el = $('#status');
-    if (!ws || ws.readyState !== 1) { el.textContent = hung ? 'cannot reach ' + SHOW_HOST + ', retrying…' : 'reconnecting…'; el.className = 'bad'; return; }
+    if (!ws || ws.readyState !== 1) { el.textContent = waiting ? 'The show has not opened yet. Keep this page open: you will join automatically.' : full ? 'The room is full right now. Trying again…' : hung ? 'cannot reach ' + SHOW_HOST + ', retrying…' : 'reconnecting…'; el.className = 'bad'; return; }
     if (!state.engine) { el.textContent = 'waiting for engine'; el.className = 'bad'; return; }
     el.textContent = state.kitPending ? 'changing sounds…' : `live · ${state.clients} connected`; el.className = '';
   }

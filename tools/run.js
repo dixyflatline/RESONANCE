@@ -24,6 +24,7 @@ function start() {
   child.on('exit', (code, sig) => {
     child = null;
     if (quitting) return process.exit(0);
+    if (code === 78) { console.error('[run] The server needs a setting fixed (see above), so I did not restart it.'); process.exit(78); }
     fast = Date.now() - startedAt < 3000 ? fast + 1 : 0;
     if (fast >= 4) { console.error('\n[run] The server keeps exiting right away, so I stopped. Fix the error above and run `npm start` again.\n'); process.exit(1); }
     console.log(`[run] server ${code === 75 ? 'restart requested' : sig ? 'stopped (' + sig + ')' : 'exited (' + code + ')'}; starting again…`);

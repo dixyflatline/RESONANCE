@@ -202,7 +202,11 @@
   }
   const layerGainNow = (st, k) => ResonanceXY.layerGain((xyState[st.def.id] || ResonanceXY.XY_DEFAULT).x, k);
 
+  let gateOpen = null;
+  function showGate() { const b = $('#gateBtn'); if (!b || gateOpen === null) return; b.textContent = gateOpen ? 'Audience: OPEN · press to close the room' : 'Audience: CLOSED · press to open to the audience'; b.style.borderColor = gateOpen ? '#4caf7a' : '#d9822b'; b.style.color = gateOpen ? '#9be0b8' : '#ffc78a'; }
+  { const b = $('#gateBtn'); if (b) b.addEventListener('click', () => { if (gateOpen === null) return; if (gateOpen && !confirm('Close the room? Every phone is sent back to the waiting page until you open it again.')) return; send({ type: 'gate', open: !gateOpen }); }); }
   function onState(s) {
+    if (typeof s.gate === 'boolean') { gateOpen = s.gate; showGate(); }
     $('#clients').textContent = s.clients;
     if (s.xy) for (const [id, p] of Object.entries(s.xy)) {
       const cur = xyState[id];
