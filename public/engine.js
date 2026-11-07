@@ -48,6 +48,7 @@
   // ---------------- WebSocket ----------------
   function connect() {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=engine&standby=1&key=${encodeURIComponent(engineKey)}`); // standby: opening the page does not take over from a running engine; pressing Start does
+  { const rl = document.querySelector('a[href="/rehearsal"]'); if (rl && engineKey) rl.href = '/rehearsal?key=' + encodeURIComponent(engineKey); } /* the rehearsal page needs the same key as this page */
     ws.onopen = () => { setConn(true); if (started) { send({ type: 'claim' }); sendAllRolls(); } /* a reconnect of the running engine */ };
     ws.onclose = (e) => {
       setConn(false);
@@ -94,9 +95,11 @@
     if (first || packChanged) { $('#bpm').value = cfg.tempo; $('#bpmVal').textContent = cfg.tempo; }
     updateRunInfo();
     const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1)/.test(location.hostname) || location.hostname.endsWith('.local');
-    $('#urls').innerHTML = (local && c.lanUrls.length ? c.lanUrls : [location.origin + '/']) // hosted: show the public URL
-      .map((u) => `<a href="${u}" target="_blank">${u}</a>`).join('<br>');
-    drawQR(local && c.lanUrls.length ? c.lanUrls[0] : location.origin + '/');
+    const pub = c.publicUrl || ''; /* set with PUBLIC_URL when the show runs behind a tunnel: one address for every venue */
+    const urls = [...(pub ? [pub] : []), ...(local && c.lanUrls.length ? c.lanUrls : pub ? [] : [location.origin + '/'])]; // hosted: show the public URL
+    $('#urls').innerHTML = urls.map((u) => `<a href="${u}" target="_blank">${u}</a>`).join('<br>');
+    drawQR(pub || (local && c.lanUrls.length ? c.lanUrls[0] : location.origin + '/'));
+    const hint = $('#qrhint'); if (hint) hint.textContent = pub ? 'Scan to join from any network: mobile data or any Wi-Fi.' : 'Scan to join. Phone must be on the same Wi-Fi.';
     buildStemRows();
     if (packChanged && started) switchPack();
     else if (kitChanged && started) swapKit(prevCfg);

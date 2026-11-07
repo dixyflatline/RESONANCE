@@ -1,0 +1,9 @@
+# Cloudflare Tunnel settings for RESONANCE. Copy to ~/.cloudflared/config.yml and fill in the two <...> parts.
+# See docs/PUBLIC-ACCESS.md for the full setup.
+tunnel: resonance
+credentials-file: /Users/<you>/.cloudflared/<tunnel-id>.json   # written by: cloudflared tunnel create resonance
+
+ingress:
+  - hostname: play.01melody.com        # the permanent audience address (the QR code)
+    service: http://localhost:8080     # server.js (change if you set PORT)
+  - service: http_status:404           # anything else gets "not found"

@@ -18,9 +18,14 @@ const PORT = Number(process.env.PORT) || 8080;
 // admin/sensor input. Open the engine as /engine?key=<ENGINE_KEY>. Unset = no key (local use).
 const ENGINE_KEY = process.env.ENGINE_KEY || '';
 const keyOk = (k) => !ENGINE_KEY || k === ENGINE_KEY;
+// The public web address of this show (for example https://play.01melody.com, a tunnel to this machine, see docs/PUBLIC-ACCESS.md). When set, the engine's QR code encodes it,
+// so the code is the same at every venue and phones reach the show over their own mobile data or any Wi-Fi.
+const PUBLIC_URL = (() => { const u = (process.env.PUBLIC_URL || '').trim(); if (!u) return ''; try { const p = new URL(u); return p.origin + '/'; } catch { console.error('PUBLIC_URL is not a valid address, ignoring it: ' + u); return ''; } })();
+const MSG_RATE = Number(process.env.MSG_RATE) || 40; // messages per second one phone may send (pad moves are the busy ones); more are dropped
+function takeToken(ws) { const now = Date.now(), cap = MSG_RATE * 2, b = ws.bucket || (ws.bucket = { t: cap, at: now }); b.t = Math.min(cap, b.t + (now - b.at) / 1000 * MSG_RATE); b.at = now; if (b.t < 1) return false; b.t -= 1; return true; }
 // The rehearsal tools (the monitor page, the audience simulator) are for the operator only. Without ENGINE_KEY they answer only to the machine the server
 // runs on (a request that came through a proxy counts as remote); with ENGINE_KEY set, anyone who has the key.
-const isLoopback = (req) => !req.headers['x-forwarded-for'] && !req.headers.forwarded && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+const isLoopback = (req) => !req.headers['x-forwarded-for'] && !req.headers.forwarded && !req.headers['cf-connecting-ip'] && !req.headers['x-real-ip'] && !req.headers['tailscale-funnel-request'] && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 const adminOk = (req, key) => (ENGINE_KEY ? key === ENGINE_KEY : isLoopback(req));
 const STARTED = Date.now();
 const SUPERVISED = process.env.RESONANCE_SUPERVISED === '1'; // started by tools/run.js (npm start): can restart itself
@@ -205,6 +210,7 @@ const server = http.createServer((req, res) => {
   if (p === '/listen') return sendFile(res, path.join(ROOT, 'public', 'listen.html'));
   if (p === '/rehearsal' || p === '/api/sim') { // operator only: clients get the same answer as for any page that does not exist
     const key = req.headers['x-engine-key'] || url.searchParams.get('key');
+    if (p === '/rehearsal' && isLoopback(req)) return sendFile(res, path.join(ROOT, 'admin', 'rehearsal.html')); // on this machine the page itself always opens, and asks for the key when it needs one; the data (WebSocket, /api/sim) stays behind the key
     if (!adminOk(req, key)) { res.writeHead(404); return res.end('Not found'); }
     if (p === '/rehearsal') return sendFile(res, path.join(ROOT, 'admin', 'rehearsal.html'));
     if (req.method === 'GET') return json(res, sim.status());
@@ -282,7 +288,7 @@ function publicConfig() {
     pack: { id: active.id, name: active.name, description: active.description, rev: kitRev, settings: currentSettings(), tpl: templateNames(), kit: activeKit ? { id: activeKit.id, name: activeKit.name, micro: activeKit.micro || null } : null },
     tempo: active.tempo, beatsPerBar: active.beatsPerBar, quantize: config.quantize,
     fade: config.fade, fadeIn: config.fadeIn, fadeOut: config.fadeOut, key: active.key, mode: active.mode, seed: active.seed,
-    stems: active.stems, groups: (active.groups || []).map(publicGroup), lanUrls: lanUrls(), build: buildId(),
+    stems: active.stems, groups: (active.groups || []).map(publicGroup), lanUrls: lanUrls(), publicUrl: PUBLIC_URL, build: buildId(),
   };
 }
 
@@ -529,6 +535,7 @@ wss.on('connection', (ws, req) => {
 
   ws.on('message', (data) => {
     if (ws.role !== 'engine' && data.length > 4096) return; // phones, sensors and monitors only send small messages
+    if (ws.role === 'client' && !takeToken(ws)) return; // one phone cannot flood the show
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
     if (ws.role === 'listener') { if (msg.type === 'time') send(ws, { type: 'time', c: msg.c, s: Date.now() }); return; } // the listening page: clock sync only
@@ -608,10 +615,11 @@ server.listen(PORT, () => {
   console.log('\n  Sample packs (default marked *):');
   for (const p of packList) console.log(`   ${p.id === active.id ? '*' : p.playable ? ' ' : 'x'} ${p.name} (${p.id}): ${p.stems.length} stems, ${p.tempo} BPM${p.warnings.length ? ', ' + p.warnings.length + ' warning(s), see: npm run packs' : ''}`);
   if (ENGINE_KEY) console.log('  ENGINE_KEY is set: open the engine as /engine?key=…');
+  if (PUBLIC_URL) console.log(`  PUBLIC_URL: ${PUBLIC_URL} (the QR code in the engine menu points here)${ENGINE_KEY ? '' : '\n  WARNING: PUBLIC_URL is set but ENGINE_KEY is not. Anyone who finds the address could open /engine. Set ENGINE_KEY before a public show.'}`);
   console.log('\n  RESONANCE · Fangzhang 方丈 (server)');
   console.log(`  Dantian 丹田 (engine; open on the machine wired to the PA): http://localhost:${PORT}/engine`);
   console.log(`  Rehearsal monitor and audience simulator (this machine only${ENGINE_KEY ? ', or with the key' : ''}): http://localhost:${PORT}/rehearsal${ENGINE_KEY ? '?key=…' : ''}`);
-  console.log('  Daqian 大千 (audience phones, same Wi-Fi):');
+  console.log(PUBLIC_URL ? '  Daqian 大千 (audience phones: the public address above, or on the same Wi-Fi):' : '  Daqian 大千 (audience phones, same Wi-Fi):');
   for (const u of lanUrls()) console.log('    ' + u);
   console.log('');
 });

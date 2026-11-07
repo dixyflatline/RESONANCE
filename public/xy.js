@@ -195,7 +195,8 @@
       read();
       pending = { type: 'xy', stem: stemId, x: +s.x.toFixed(4), y: +s.y.toFixed(4), v: +s.v.toFixed(4) };
       if (opts.onLocal) opts.onLocal(stemId, { x: s.x, y: s.y, v: s.v });
-      if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (pending) opts.send(pending); pending = null; }); // ≤ 1 msg per frame
+      const flush = () => { raf = 0; if (pending) opts.send(pending); pending = null; };
+      if (!raf) raf = opts.sendEvery ? setTimeout(flush, opts.sendEvery) : requestAnimationFrame(flush); // ≤ 1 msg per frame; phones pass sendEvery (ms) to send fewer, the last value always goes
     };
     const pad = makePad(ov.querySelector('.xy-area'), { onChange(x, y) { s.x = x; s.y = y; emit(); } });
     const fader = makeFader(ov.querySelector('.xy-fad'), { onChange(v) { s.v = v; emit(); } });

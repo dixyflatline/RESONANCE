@@ -116,7 +116,12 @@
   function connect() {
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?role=monitor' + (KEY ? '&key=' + encodeURIComponent(KEY) : ''));
     ws.onopen = () => { $('#cConn').classList.add('ok'); $('#banner').style.display = 'none'; fetch('/api/sim' + (KEY ? '?key=' + encodeURIComponent(KEY) : '')).then((r) => r.json()).then((s) => { simS = s; renderSim(); }).catch(() => {}); };
-    ws.onclose = (e) => { $('#cConn').classList.remove('ok'); if (e.code === 4003 || e.code === 4001) { const b = $('#banner'); b.style.display = 'block'; b.textContent = 'This page is for the operator: open it on the machine that runs the server' + (KEY ? '.' : ', or add ?key=… if the server has an engine key.'); return; } setTimeout(connect, 1500); };
+    ws.onclose = (e) => { $('#cConn').classList.remove('ok'); if (e.code === 4003 || e.code === 4001) { const b = $('#banner'); b.style.display = 'block'; b.textContent = 'This page is for the operator. ' + (KEY ? 'That key was not accepted. ' : 'If the server has an engine key, type it here: ');
+      const inp = document.createElement('input'); inp.type = 'password'; inp.placeholder = 'engine key'; inp.autocomplete = 'off'; inp.style.cssText = 'margin:0 6px;padding:4px 8px;border-radius:6px;border:1px solid #4a5578;background:#0f1322;color:#e8ecff';
+      const go = document.createElement('button'); go.textContent = 'Open'; go.style.cssText = 'padding:4px 12px;border-radius:6px;cursor:pointer';
+      const submit = () => { if (inp.value.trim()) location.search = '?key=' + encodeURIComponent(inp.value.trim()); };
+      go.onclick = submit; inp.onkeydown = (ev) => { if (ev.key === 'Enter') submit(); };
+      b.append(inp, go); return; } setTimeout(connect, 1500); };
     ws.onmessage = (e) => {
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.type === 'config') { cfg = m; renderBoard(); $('#cPack').textContent = m.pack.name; $('#cBpm').textContent = m.tempo; }

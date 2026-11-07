@@ -9,7 +9,10 @@
     "packs": "node tools/list-packs.js",
     "start:plain": "node server.js",
     "clash": "node tools/check-clash.js",
-    "audit-kits": "node tools/audit-kits.js"
+    "audit-kits": "node tools/audit-kits.js",
+    "tunnel": "cloudflared tunnel run resonance",
+    "build-netlify": "node tools/build-netlify.js",
+    "check-public": "node tools/check-public.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

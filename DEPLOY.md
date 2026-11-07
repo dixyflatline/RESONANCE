@@ -43,3 +43,4 @@ The free plan sleeps after 15 minutes without traffic, and waking up takes about
 - **Timing:** the musical timing is still decided in the engine tab, so network lag only affects how quickly a tap reaches the engine. A tap still lands on the next beat.
 - **Restarts:** on a restart or redeploy, the server forgets which stems were on and where the XY pads were.
 - **Local shows:** local use works as before (`npm start`, no key needed).
+- **From the laptop, with no hosting:** a Cloudflare Tunnel gives the show a permanent public address without moving the server anywhere. See `docs/PUBLIC-ACCESS.md`.
