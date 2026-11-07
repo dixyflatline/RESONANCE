@@ -62,10 +62,10 @@ Run these in Terminal on the Mac, inside `resonance-poc`.
 1. Terminal 1: `ENGINE_KEY=<the key> PUBLIC_URL=https://play.01melody.com npm start`. The server refuses to start without a strong key.
 2. Terminal 2: `npm run tunnel`
 3. On the laptop open `http://localhost:8080/engine?key=<the key>` and start the engine. The ☰ menu QR code now encodes `https://play.01melody.com/`.
-4. When the show begins, open the ☰ menu and press **Audience: CLOSED · press to open to the audience**. Until then phones that scan the code wait on a "show has not opened yet" message and join by themselves when you open it.
+4. Phones that scan the code before the show wait on a "show has not opened yet" message. The room opens when you press **Start** on the engine page; the **Audience** pill in the engine header shows its state and lets you open or close it by hand. It closes by itself 15 minutes after the engine goes away.
 5. Phone test: turn Wi-Fi off, scan the QR code with mobile data, play with a pad.
 6. From any machine: `npm run check-public -- https://play.01melody.com --key=<the key>` should say READY.
-7. After the show: close the gate, stop the tunnel (Ctrl-C in Terminal 2). See "Security" in `docs/PUBLIC-ACCESS.md`.
+7. After the show: stop the tunnel (Ctrl-C in Terminal 2); the room has closed itself or close it with the Audience pill. See "Security" in `docs/PUBLIC-ACCESS.md`.
 
 ## Troubleshooting
 
@@ -77,6 +77,6 @@ Run these in Terminal on the Mac, inside `resonance-poc`.
 | Email stopped | A mail record (MX, SPF, DKIM) was not copied to Cloudflare. |
 | The tunnel will not start at a venue | The venue network blocks the tunnel's outbound port 7844. Use your own hotspot or an iPhone tether for the laptop. |
 | The server stops at start and says the key is missing or too short | Public mode needs a strong `ENGINE_KEY`. Run `npm run keygen` and use its output. |
-| The page says "The show has not opened yet" | The audience gate is closed. Press **Audience** in the engine's ☰ menu. |
+| The page says "The show has not opened yet" | The audience gate is closed. Press **Start** on the engine page, or click the **Audience** pill in its header. |
 | The engine page answers "Public show: open the engine as /engine?key=…" | Add `?key=<the key>` to the address once; the browser then remembers it for 12 hours. |
 | Your own phone is locked out after typing the key wrong | Five wrong keys lock an address for a minute; wait, or use the laptop itself (it is never locked out). |

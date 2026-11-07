@@ -36,7 +36,7 @@ http://localhost:8080/engine?key=<the key>
 
 The ☰ menu QR code now shows `https://play.01melody.com/`. Print or project that code.
 
-**Open the room when the show starts.** In public mode the audience gate starts CLOSED: a phone that scans the code sees "The show has not opened yet" and joins by itself the moment you open it. In the ☰ menu press **Audience: CLOSED · press to open to the audience**. After the show, press it again to close the room (phones go back to the waiting page).
+**The room opens when you press Start.** In public mode the audience gate starts CLOSED. Phones that scan the code see "The show has not opened yet" and join by themselves a few seconds after you press **Start** on the engine page. Until then they can explore their pad with no sound, and the music buttons at the bottom left (start music, stop all instruments) do not affect the gate. The **Audience** pill in the engine's header always shows the state ("Audience open · 37" or "Audience closed"); click it to open or close the room by hand. Closing asks first, then sends every phone back to the waiting page. Opening the engine page without pressing Start (standby) does not open the room, and a running engine that only reconnects after a network blip leaves the gate as you set it.
 
 ## Before doors open
 
@@ -56,6 +56,7 @@ It checks that the page loads, that a phone can join (or is told to wait, if the
 | `ENGINE_KEY` | The operator's password. In public mode at least 20 characters (`npm run keygen` makes a good one). Needed for the engine page, the engine socket, the rehearsal tools, the sound kits, packs and the API. |
 | `PUBLIC_MODE=1` | Public mode without a `PUBLIC_URL` (for example when you use the emergency `trycloudflare.com` address). |
 | `GATE=open` | Start with the audience gate open (public mode starts closed). |
+| `GATE_IDLE_MIN` | A room left open with no engine running closes by itself after this many minutes (default 15). |
 | `MAX_CLIENTS` | Phones connected at once (default 400). More are told the room is full. |
 | `MAX_PER_IP` | Phones from one internet address (default 25; mobile carriers put many phones behind one address). |
 | `MSG_RATE` | Messages per second one phone may send (default 40). Extra messages are dropped, so one phone cannot flood the show. |
@@ -81,13 +82,13 @@ The tunnel lets the internet reach this laptop, so the server is strict in publi
 - **Limits.** At most `MAX_CLIENTS` phones in total and `MAX_PER_IP` from one address; each phone is rate-limited (`MSG_RATE`) and can send only pad moves and on/off taps, never more than 4 KB at a time.
 - **Bad input cannot stop the show.** Malformed addresses and odd messages are refused or ignored, and the server logs and carries on if something unexpected happens.
 - **Other websites cannot drive your engine.** The operator pages and sockets refuse a request that comes from a page on another site.
-- **The audience gate** keeps the room closed until you open it.
+- **The audience gate** keeps the room closed until you press Start, and closes it again 15 minutes after the engine goes away, in case you forget.
 
 Habits that matter more than any code:
 
 - Make a **new key for every show** with `npm run keygen`. Do not reuse it, email it or print it.
 - **Keep `~/.cloudflared/` out of git.** It holds the tunnel's credentials; anyone who has them can run a tunnel under your domain. This repo's `.gitignore` already skips `.cloudflared/`, `cert.pem` and `.env`.
-- After the show, **stop the tunnel** (Ctrl-C in Terminal 2) and close the gate. A laptop with no tunnel running cannot be reached from the internet at all.
+- After the show, **stop the tunnel** (Ctrl-C in Terminal 2). The room closes by itself 15 minutes after you close the engine page, or close it sooner with the Audience pill. A laptop with no tunnel running cannot be reached from the internet at all.
 - Keep the laptop's software and `cloudflared` up to date (`brew upgrade cloudflared`).
 
 ### Optional second lock: Cloudflare Access
