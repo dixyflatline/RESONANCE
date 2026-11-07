@@ -1,0 +1,19 @@
+{
+  "name": "FM keys (DX7-style)",
+  "description": "Two-operator-pair FM voices, with the numbers fitted to a DX7 recording pack: an electric piano for chords and Melody A, an FM bass, a plucked-string arp and a glassy bell for Melody B.",
+  "order": 5,
+  "rules": {
+    "lowSplit": true,
+    "followProg": true,
+    "upperRub": true,
+    "subOctave": false,
+    "registerSplit": true
+  },
+  "voices": {
+    "chords": "fmep",
+    "bass": "fmbass",
+    "arp": "fmkoto",
+    "melodyA": "fmep",
+    "melodyB": "fmbell"
+  }
+}

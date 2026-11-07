@@ -1,0 +1,19 @@
+{
+  "name": "Solina strings",
+  "description": "A 1970s string machine, built from its published design: sawtooth strings with a slow swell, put through the three-delay ensemble chorus. Chords and Melody A are the strings; the bass is a plain sub, the arp a soft pluck and Melody B a bell.",
+  "order": 4,
+  "rules": {
+    "lowSplit": true,
+    "followProg": true,
+    "upperRub": true,
+    "subOctave": false,
+    "registerSplit": true
+  },
+  "voices": {
+    "chords": "solina",
+    "bass": "sub",
+    "arp": "pluck",
+    "melodyA": "solina",
+    "melodyB": "bell"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Analog duo-synth (Odyssey-style)",
+  "description": "Saw and pulse oscillators through a 24 dB low-pass with a snapping filter envelope, fitted to a vintage-analog recording pack: slow pad chords, a bass, a pluck arp and two lead lines.",
+  "order": 6,
+  "rules": {
+    "lowSplit": true,
+    "followProg": true,
+    "upperRub": true,
+    "subOctave": false,
+    "registerSplit": true
+  },
+  "voices": {
+    "chords": "odpad",
+    "bass": "odbass",
+    "arp": "odpluck",
+    "melodyA": "odlead",
+    "melodyB": "odlead"
+  }
+}

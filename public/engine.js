@@ -33,6 +33,10 @@
   try { const sv = JSON.parse(localStorage.getItem('resonance.lush') || 'null'); if (sv) lush = { voices: sv.voices !== false, verb: sv.verb !== false }; } catch {}
   let custom = null; /* a chord chart loaded from MusicXML (see the Chord chart picker): replaces the built-in progression in every generated stem */
   let packTempo = null; // the pack's own BPM: recorded one-shots (the gong) are cut to it and keep their length in seconds whatever BPM is chosen
+  let timeSel = { meter: '4/4', feel: 1 }; /* the Time setting: meter (4/4, 3/4, 6/8) and feel (half time 0.5, normal 1, double time 2); applied to every generated stem */
+  const timeMul = (s) => s.feel * (s.meter === '6/8' ? 1.5 : 1); /* 6/8 counts eighths: 1.5 x the pulse keeps a bar as long as a 4/4 bar */
+  const timeBpb = (s) => (s.meter === '3/4' ? 3 : s.meter === '6/8' ? 6 : 4);
+  const meterText = () => `${cfg.beatsPerBar}/${timeSel.meter === '6/8' ? 8 : 4}${timeSel.feel === 0.5 ? ' · half time' : timeSel.feel === 2 ? ' · double time' : ''}`;
   let tempoOverride = null; // BPM chosen on this page (procedural stems are re-rendered at it); null = pack tempo
   let pendingStop = false, stopTimer = 0;
   function endStop(text) { pendingStop = false; clearTimeout(stopTimer); toast('stop', 'ok', '✓ ' + text); btnState($('#stopAll'), '✓ Stopped', 'ok'); }
@@ -44,6 +48,7 @@
   let switching = false;   // true while a pack switch is fading out / loading
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const engineKey = new URLSearchParams(location.search).get('key') || '';
+  { const rl = document.querySelector('a[href="/rehearsal"]'); if (rl && engineKey) rl.href = '/rehearsal?key=' + encodeURIComponent(engineKey); } /* the rehearsal page needs the same key as this page */
 
   // ---------------- WebSocket ----------------
   function connect() {
@@ -74,6 +79,7 @@
     cfg = c; packTempo = c.tempo; // the tempo the pack's recorded files were cut at
     if (packChanged) tempoOverride = null;
     if (tempoOverride) cfg = { ...c, tempo: tempoOverride };
+    if (timeSel.meter !== '4/4' || timeSel.feel !== 1) cfg = { ...cfg, beatsPerBar: timeBpb(timeSel), tempo: tempoOverride ? cfg.tempo : Math.round(c.tempo * timeMul(timeSel)) };
     cfg.tempo = cfg.tempo;
     $('#packName').textContent = c.pack ? c.pack.name : '–';
     if (packChanged) {
@@ -90,7 +96,7 @@
       $('#fadeInVal').textContent = Number($('#fadeIn').value).toFixed(1) + ' s';
       $('#fadeOutVal').textContent = Number($('#fadeOut').value).toFixed(1) + ' s';
     }
-    $('#tempo').textContent = `${cfg.tempo} BPM · ${cfg.beatsPerBar}/4`;
+    $('#tempo').textContent = `${cfg.tempo} BPM · ${meterText()}`;
     if (first || packChanged) { $('#bpm').value = cfg.tempo; $('#bpmVal').textContent = cfg.tempo; }
     updateRunInfo();
     const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1)/.test(location.hostname) || location.hostname.endsWith('.local');
@@ -153,9 +159,9 @@
     try {
       let v;
       while ((v = Number($('#bpm').value)) !== cfg.tempo) {
-        if (!started) { toast('bpm', 'ok', `✓ ${v} BPM will be used when the engine starts`); cfg.tempo = v; tempoOverride = v; $('#tempo').textContent = `${v} BPM · ${cfg.beatsPerBar}/4`; break; }
+        if (!started) { toast('bpm', 'ok', `✓ ${v} BPM will be used when the engine starts`); cfg.tempo = v; tempoOverride = v; $('#tempo').textContent = `${v} BPM · ${meterText()}`; break; }
         if (!anyVoice() && !rendering && !switching) { /* nothing is playing: no ramp to hide and nothing to render yet; take the target now and render the stems when the first one is wanted */
-          cfg.tempo = v; tempoOverride = v; stale = true; lastBeat = -1; $('#tempo').textContent = `${v} BPM · ${cfg.beatsPerBar}/4`;
+          cfg.tempo = v; tempoOverride = v; stale = true; lastBeat = -1; $('#tempo').textContent = `${v} BPM · ${meterText()}`;
           toast('bpm', 'ok', `✓ ${v} BPM: the stems are rendered at it when the first one starts`); break;
         }
         while (rendering || switching) await sleep(200);
@@ -165,6 +171,27 @@
     } finally { bpmBusy = false; updateRunInfo(); }
   }
   bpmEl.addEventListener('change', pumpBpm);
+  /* Time: meter and feel. The BPM readout is the real tempo of the beat that is rendered (6/8 counts eighths; half time and double time scale the whole tempo), so the stems are rendered again, as for a BPM change. */
+  let timeBusy = false;
+  async function applyTime() {
+    if (timeBusy) return; /* the change is picked up when the running one ends */ timeBusy = true;
+    const prev = { ...timeSel }, next = { meter: $('#meter').value, feel: Number($('#feel').value) };
+    try {
+      if (next.meter === prev.meter && next.feel === prev.feel) return;
+      const base = cfg.tempo / timeMul(prev), tempo = Math.max(20, Math.min(240, Math.round(base * timeMul(next)))), oldBpb = cfg.beatsPerBar;
+      timeSel = next; cfg.beatsPerBar = timeBpb(next);
+      const what = `${next.meter}${next.feel === 0.5 ? ', half time' : next.feel === 2 ? ', double time' : ''}`;
+      if (!started || (!anyVoice() && !rendering && !switching)) { /* nothing is playing: take it now; the stems are rendered when the first one is wanted */
+        cfg.tempo = tempo; tempoOverride = tempo; stale = started; lastBeat = -1; $('#bpm').value = tempo; showBpm(); $('#tempo').textContent = `${tempo} BPM · ${meterText()}`; updateRunInfo();
+        toast('time', 'ok', started ? `✓ ${what} (${tempo} BPM): the stems are rendered when the first one starts` : `✓ ${what} will be used when the engine starts`); return;
+      }
+      while (rendering || switching) await sleep(200);
+      stale = true; /* a new bar length: the new stems start together at the next bar line, at bar 1 */
+      if (!(await regenerate(tempo, `Time ${what}`, false))) { timeSel = prev; cfg.beatsPerBar = oldBpb; $('#meter').value = prev.meter; $('#feel').value = String(prev.feel); stale = false; return; }
+      $('#bpm').value = tempo; $('#tempo').textContent = `${tempo} BPM · ${meterText()}`; showBpm();
+    } finally { timeBusy = false; updateRunInfo(); setTimeout(() => { if ($('#meter').value !== timeSel.meter || Number($('#feel').value) !== timeSel.feel) applyTime(); }, 0); }
+  }
+  $('#meter').addEventListener('change', applyTime); $('#feel').addEventListener('change', applyTime);
   $('#runs').addEventListener('change', (ev) => { runs = Number(ev.target.value); runEnded = false; updateRunInfo(); toast('runs', 'ok', runs ? `✓ Performance will fade out after ${runs} run${runs > 1 ? 's' : ''}` : '✓ Endless: no automatic end'); });
   $('#restartRun').addEventListener('click', () => { send({ type: 'newShow' }); runStart = null; runEnded = false; let any = false; for (const st of stems.values()) if (st.voice) { runStart = ctx.currentTime; any = true; } updateRunInfo(); toast('run', 'ok', (any ? '✓ Run counter restarted from now' : '✓ Run counter reset, it starts with the next stem') + '. The gong has its three strikes again'); btnState($('#restartRun'), '✓ Restarted', 'ok'); });
 
@@ -206,7 +233,7 @@
       if (!cur || cur.x !== p.x || cur.y !== p.y || cur.v !== p.v) onXY(Number(id), p);
     }
     desired = new Set(s.active); songBtn();
-    if (!!s.kitPending !== !!kitPendingNow) { kitPendingNow = s.kitPending; kitBar(); if (kitPendingNow) toast('kit', 'work', `Changing sounds: ${kitPendingNow.roles.length ? kitPendingNow.roles.join(' + ') + ' fading out…' : 'applying…'}`); }
+    if (!!s.kitPending !== !!kitPendingNow) { kitPendingNow = s.kitPending; kitBar(); if (kitPendingNow) toast('kit', 'work', `Changing sounds: ${kitPendingNow.roles.length ? kitPendingNow.roles.join(' + ') + ' fading out…' : 'applying…'}`, 60000); else setTimeout(() => { if (!switching && !kitPendingNow) { const el = document.querySelector('#toasts [data-k="kit"].work'); if (el) { clearTimeout(toastTimers.kit); el.remove(); } } }, 3000); /* the change is over (applied, skipped or failed): don't leave the notice up */ }
     playsState = s.plays || {};
     if (pendingStop && desired.size) endStop(`Stopped, but ${desired.size} stem${desired.size > 1 ? 's were' : ' was'} started again`); /* someone tapped during the fade: don't leave a stale "Stopping…" message */
     if (s.params && typeof s.params.brightness === 'number') {
@@ -877,7 +904,7 @@
       if (st.voice) { stopVoice(st.voice, when, st); setBuf(st, buf, (when - ctx.currentTime) * 1000); st.voice = startVoice(st, when); swapped++; } /* (its notes reach the phones when the new loop does) */
       else setBuf(st, buf);
     }
-    if (retime) { $('#tempo').textContent = `${cfg.tempo} BPM · ${cfg.beatsPerBar}/4`; }
+    if (retime) { $('#tempo').textContent = `${cfg.tempo} BPM · ${meterText()}`; }
     if (!only) send({ type: 'reseed', seed, key });
     $('#regen').disabled = false; $('#applyBpm').disabled = false; $('#key').disabled = false; $('#applyBpm').hidden = true;
     updateRunInfo();
@@ -1328,7 +1355,7 @@
     const voiceName = (slot, v) => { const s = slots.find((x) => x.id === slot), q = s && s.voices.find((x) => x.id === v); return q ? q.name : (v || '—'); };
     const kitLine = (k) => slots.map((s) => `<span class="kv"><b>${esc(s.name)}</b> ${esc((k.voiceNames && k.voiceNames[s.id]) || voiceName(s.id, k.voices[s.id]))}</span>`).join('');
     const lib = d.voiceLib || [], curMix = cur.mix || {};
-    const mixOpts = (s) => `<option value="">The kit's own</option>` + (lib.length ? `<optgroup label="Recorded (soundfonts and samples)">${lib.map((v) => `<option value="${esc(v.key)}" ${curMix[s.id] === v.key ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</optgroup>` : '') + `<optgroup label="Synth">${s.voices.filter((v) => v.id !== 'sample').map((v) => `<option value="synth:${esc(v.id)}" ${curMix[s.id] === 'synth:' + v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</optgroup>`;
+    const mixSel = { ...curMix }; /* the voice chosen for each role: "<kit id>:<slot>", "synth:<voice>" or nothing (the kit's own) */
     const opts = (role) => {
       const r = d.roles[role];
       return `<option value="">Pack's own (${r.slots} stems)</option>` + r.sets.map((x) => `<option value="${esc(x.id)}" ${x.ok ? '' : 'disabled'} ${picks[role] === x.id ? 'selected' : ''}>${esc(x.name)}${x.ok ? '' : ' — ' + esc(x.reason)}</option>`).join('');
@@ -1340,7 +1367,7 @@
         <label class="kitone"><select id="kitSound"><option value="">None: the template's own sounds</option>${sk.map((k) => `<option value="${esc(k.id)}" ${picks.kit === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
         <div class="kitvoices" id="kitVoices"></div>
         <div class="kitmix"><div class="label">Try voices — pick any recording or synth for a role; the music keeps playing and the new sound comes in on the next bar</div>
-          <div class="kitgrid" id="kitMix">${slots.map((s) => `<label><span class="label">${esc(s.name)}</span><select data-mix="${esc(s.id)}">${mixOpts(s)}</select></label>`).join('')}</div>
+          <div class="kitgrid" id="kitMix">${slots.map((s) => `<button type="button" class="vbtn" data-mix="${esc(s.id)}" title="Find a voice for ${esc(s.name)}"><span class="label">${esc(s.name)}</span><b></b></button>`).join('')}</div>
           <button id="kitMixReset" type="button" class="kitrm" style="margin-top:6px">Back to the kit's own voices</button></div>
         <details class="kitedit"><summary>Make or change a kit</summary>
           <p class="muted" style="margin:6px 0">A kit gives each role a voice. Any template can be played with any kit. Kits that use recordings are folders in <code>soundkits/</code> (see the manual).</p>
@@ -1369,11 +1396,36 @@
       if (k) $('#kitGrid').querySelectorAll('select').forEach((sel) => { if ([...sel.options].some((o) => o.value === k.voices[sel.dataset.slot])) sel.value = k.voices[sel.dataset.slot]; });
       if (k && !$('#skName').value) $('#skName').value = k.editable ? k.name : '';
     };
-    const mixNow = () => { const m = {}; $('#kitMix').querySelectorAll('select').forEach((sel) => { if (sel.value) m[sel.dataset.mix] = sel.value; }); return m; };
+    const mixNow = () => { const m = {}; for (const [k, v] of Object.entries(mixSel)) if (v) m[k] = v; return m; };
+    const mixName = (role, key) => { if (!key) return "The kit's own"; if (key.startsWith('synth:')) { const sl = slots.find((x) => x.id === role), vv = sl && sl.voices.find((x) => 'synth:' + x.id === key); return (vv ? vv.name : key.slice(6)) + ' (synth)'; } const e = lib.find((x) => x.key === key); return e ? e.name : key; };
+    const paintMix = () => $('#kitMix').querySelectorAll('.vbtn').forEach((b) => { const k = mixSel[b.dataset.mix]; b.querySelector('b').textContent = mixName(b.dataset.mix, k); b.classList.toggle('set', !!k); });
+    /* The voice finder: a search box and category chips over one list. Categories only help to find a sound; any voice can play any role. */
+    const openFinder = (role) => {
+      const slot = slots.find((x) => x.id === role), cats = d.voiceCats || [];
+      const items = [{ key: '', name: "The kit's own", cat: 'Kit', sub: 'no change' }, ...lib.map((v) => ({ key: v.key, name: v.name, cat: v.cat || 'Other', sub: v.kit })), ...slot.voices.filter((v) => v.id !== 'sample').map((v) => ({ key: 'synth:' + v.id, name: v.name, cat: ({ solina: 'Strings & orchestra', fmep: 'Keys', fmbell: 'Bells & mallets', fmkoto: 'Plucked & strummed', fmbass: 'Bass', odbass: 'Bass', odlead: 'Synth leads', odpluck: 'Synth leads', odpad: 'Pads & atmospheres' })[v.id] || 'Built-in synth', sub: 'no recording' }))];
+      const order = [...cats, 'Built-in synth'], present = order.filter((c) => items.some((i) => i.cat === c));
+      let cat = 'All', q = '';
+      const root = document.createElement('div'); root.className = 'vfind'; root.innerHTML = `<div class="vbox" role="dialog" aria-label="Find a voice for ${esc(slot.name)}"><header><b>Voice for ${esc(slot.name)}</b><input type="search" placeholder="Search ${items.length - 1} sounds…" autocomplete="off"><button type="button" class="vclose" aria-label="Close">✕</button></header><div class="vchips"></div><div class="vlist" role="listbox"></div></div>`;
+      document.body.appendChild(root);
+      const input = root.querySelector('input'), chips = root.querySelector('.vchips'), list = root.querySelector('.vlist');
+      const shown = () => { const w = q.toLowerCase().split(/\s+/).filter(Boolean); return items.filter((i) => (cat === 'All' || i.cat === cat || i.cat === 'Kit') && w.every((t) => (i.name + ' ' + i.cat + ' ' + i.sub).toLowerCase().includes(t))); };
+      const paint = () => {
+        const count = (c) => items.filter((i) => i.cat === c).length;
+        chips.innerHTML = [['All', items.length - 1], ...present.map((c) => [c, count(c)])].map(([c, n]) => `<button type="button" class="vchip${c === cat ? ' on' : ''}" data-cat="${esc(c)}">${esc(c)} <i>${n}</i></button>`).join('');
+        const rows = shown(); list.innerHTML = rows.length ? rows.map((i) => `<button type="button" class="vrow${mixSel[role] === i.key || (!mixSel[role] && i.key === '') ? ' cur' : ''}" data-key="${esc(i.key)}" role="option"><span>${esc(i.name)}</span><small>${esc(i.cat === 'Kit' ? i.sub : i.cat + ' · ' + i.sub)}</small></button>`).join('') : '<p class="muted" style="padding:10px">No sound matches.</p>';
+      };
+      const done = () => root.remove();
+      const pick = (key) => { if (key) mixSel[role] = key; else delete mixSel[role]; paintMix(); done(); applyMix(); };
+      input.addEventListener('input', () => { q = input.value; paint(); });
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = shown().find((i) => i.key !== '' || q === ''); if (r) pick(r.key); } });
+      root.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(); } });
+      root.addEventListener('click', (e) => { if (e.target === root || e.target.closest('.vclose')) { done(); return; } const c = e.target.closest('.vchip'); if (c) { cat = c.dataset.cat; paint(); input.focus(); return; } const r = e.target.closest('.vrow'); if (r) pick(r.dataset.key); });
+      paint(); input.focus();
+    };
     let mixTimer = 0;
     const applyMix = () => { clearTimeout(mixTimer); mixTimer = setTimeout(() => { send({ type: 'kit', kit: $('#kitSound').value || null, melodic: $('#kitMel').value || null, rhythmic: $('#kitRhy').value || null, mix: mixNow(), hot: true, name: 'Custom sounds' }); toast('kit', 'work', 'Changing voices: the music keeps playing; the new sound comes in on the next bar…'); }, 700); };
-    $('#kitMix').querySelectorAll('select').forEach((sel) => sel.addEventListener('change', applyMix));
-    $('#kitMixReset').addEventListener('click', () => { $('#kitMix').querySelectorAll('select').forEach((sel) => { sel.value = ''; }); applyMix(); });
+    $('#kitMix').querySelectorAll('.vbtn').forEach((b) => b.addEventListener('click', () => openFinder(b.dataset.mix))); paintMix();
+    $('#kitMixReset').addEventListener('click', () => { for (const k of Object.keys(mixSel)) delete mixSel[k]; paintMix(); applyMix(); });
     $('#kitMel').addEventListener('change', upd); $('#kitRhy').addEventListener('change', upd); $('#kitSound').addEventListener('change', upd); upd();
     $('#skSave').addEventListener('click', () => {
       const name = $('#skName').value.trim(); if (!name) { toast('kit', 'err', 'Give the kit a name first.'); return; }
@@ -1384,8 +1436,8 @@
       if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Really remove?'; setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Remove'; }, 3500); return; }
       send({ type: 'kitDelete', id: b.dataset.rm }); toast('kit', 'ok', 'Favorite removed.'); setTimeout(loadKits, 500);
     }));
-    $('#kitBody').querySelectorAll('[data-kit]').forEach((b) => b.addEventListener('click', () => { send({ type: 'kit', id: b.dataset.kit }); toast('kit', 'work', 'Favorite requested: the Melodic and Rhythmic sounds are fading out…'); closeKits(); }));
-    $('#kitLoad').addEventListener('click', () => { send({ type: 'kit', kit: $('#kitSound').value || null, melodic: $('#kitMel').value || null, rhythmic: $('#kitRhy').value || null, mix: mixNow(), name: 'Custom sounds' }); toast('kit', 'work', 'Requested: the Melodic and Rhythmic sounds are fading out…'); closeKits(); });
+    $('#kitBody').querySelectorAll('[data-kit]').forEach((b) => b.addEventListener('click', () => { send({ type: 'kit', id: b.dataset.kit }); toast('kit', 'work', 'Favorite requested: the Melodic and Rhythmic sounds are fading out…', 60000); closeKits(); }));
+    $('#kitLoad').addEventListener('click', () => { send({ type: 'kit', kit: $('#kitSound').value || null, melodic: $('#kitMel').value || null, rhythmic: $('#kitRhy').value || null, mix: mixNow(), name: 'Custom sounds' }); toast('kit', 'work', 'Requested: the Melodic and Rhythmic sounds are fading out…', 60000); closeKits(); });
     $('#kitSave').addEventListener('click', async () => {
       const name = $('#kitName').value.trim(); if (!name) { toast('kit', 'err', 'Give the favorite a name first.'); return; }
       send({ type: 'kitSave', name, micro: microNow() }); toast('kit', 'ok', `✓ Saved favorite “${name}”`); setTimeout(loadKits, 500);

@@ -8,3 +8,4 @@ stems/
 *.log
 state/
 soundkits/sf-*/
+soundkits/lib-*/
