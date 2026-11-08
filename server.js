@@ -84,6 +84,7 @@ const ROOT = __dirname;
 const CONFIG_PATH = process.env.RESONANCE_CONFIG ? path.resolve(ROOT, process.env.RESONANCE_CONFIG) : path.join(ROOT, 'config.json'); // RESONANCE_CONFIG: another settings file (the one-page listening site uses config.onepager.json)
 const PACKS_DIR = path.join(ROOT, 'packs');
 const KITS_DIR = path.join(ROOT, 'kits'); // older favorites (read, and removed from here too)
+const Fingerprints = require('./lib/fingerprints').create(path.join(ROOT, 'fingerprints')); // saved performance states (docs/FINGERPRINTS.md)
 const FAV_DIR = path.join(ROOT, 'favorites'); // favorites are saved here
 const SOUNDKITS_DIR = path.join(ROOT, 'soundkits'); // sound kits: the voice of each melodic role (lib/soundkits.js)
 
@@ -290,6 +291,43 @@ function handle(req, res) {
       json(res, { ...out, status: sim.status() });
     });
     return;
+  }
+  if (p === '/api/fingerprints' || p.startsWith('/api/fingerprints/')) { // saved performance states: operator only (never the audience), changes also need the same origin
+    if (!admin || (req.method !== 'GET' && !sameOrigin(req))) { res.writeHead(PUBLIC_MODE ? 404 : 401); return res.end(PUBLIC_MODE ? 'Not found' : 'engine key required'); }
+    const parts = p.split('/').slice(3); // [] | [id] | [id, 'audio', file] | [id, 'reprove']
+    const fail = (r) => { res.writeHead(r.status || 400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: r.error })); };
+    const readBody = (limit, cb) => {
+      const chunks = []; let n = 0, dead = false;
+      req.on('data', (c) => { n += c.length; if (n > limit) { dead = true; chunks.length = 0; res.writeHead(413); res.end('too large'); req.destroy(); } else chunks.push(c); });
+      req.on('end', () => { if (!dead) cb(Buffer.concat(chunks)); });
+    };
+    if (!parts.length) {
+      if (req.method === 'GET') return json(res, { fingerprints: Fingerprints.list() });
+      if (req.method === 'POST') return readBody(Fingerprints.MAX_MANIFEST, (b) => {
+        let m; try { m = JSON.parse(b.toString('utf8')); } catch { return fail({ error: 'bad json' }); }
+        const r = Fingerprints.save(m); if (r.error) return fail(r);
+        log(`fingerprint saved: "${r.manifest.name}" (${r.manifest.id})`); json(res, r.manifest);
+      });
+    } else if (parts.length === 1 && req.method === 'GET') {
+      const m = Fingerprints.read(parts[0]); if (!m) return fail({ error: 'not found', status: 404 });
+      return json(res, { ...m, audioState: Fingerprints.audioState(m) });
+    } else if (parts.length === 2 && parts[1] === 'reprove' && req.method === 'POST') {
+      return readBody(Fingerprints.MAX_MANIFEST, (b) => {
+        let m; try { m = JSON.parse(b.toString('utf8')); } catch { return fail({ error: 'bad json' }); }
+        const r = Fingerprints.replaceAudio(parts[0], m.audio); if (r.error) return fail(r);
+        log(`fingerprint "${parts[0]}": rebuilt audio accepted as the proven copy`); json(res, r.manifest);
+      });
+    } else if (parts.length === 3 && parts[1] === 'audio') {
+      if (req.method === 'GET') {
+        const f = Fingerprints.audioFile(parts[0], parts[2]); if (!f) { res.writeHead(404); return res.end('Not found'); }
+        res.writeHead(200, { 'Content-Type': 'audio/flac', 'Cache-Control': 'no-store' }); return fs.createReadStream(f).pipe(res);
+      }
+      if (req.method === 'PUT') return readBody(Fingerprints.MAX_FILE, (b) => {
+        const r = Fingerprints.putAudio(parts[0], parts[2], b, url.searchParams.get('replace') === '1'); if (r.error) return fail(r);
+        json(res, { ok: true });
+      });
+    }
+    res.writeHead(405); return res.end('Method not allowed');
   }
   if (p === '/api/config') return json(res, publicConfig());
   if (p === '/api/kits') return json(res, kitInfo());

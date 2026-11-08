@@ -1,6 +1,6 @@
 # Fingerprints (V2 design)
 
-Status: design, agreed in conversation, not built yet. Branch: `V2`.
+Status: step 1 (save and load) is built; steps 2 and 3 are not. Branch: `V2`.
 
 Decided: the interface says **fingerprint** everywhere. The word **song** is kept free for a later layer (song structure), which will be designed after this one. The audio lives inside the repo folder, git-ignored.
 
@@ -83,6 +83,18 @@ Resolved: naming (fingerprint), where the audio lives (in the repo, git-ignored)
 
 ## Build order
 
-1. Save and load a fingerprint: manifest, frozen audio, checksums, rebuild from the recipe.
+1. Save and load a fingerprint: manifest, frozen audio, checksums, rebuild from the recipe. **Built**, see below.
 2. Set lists, preloading and `npm run check-fingerprints`.
 3. Going live after the base layer, for faster improvisation.
+
+## Step 1 as built
+
+Where: `lib/fingerprints.js` (store), the `/api/fingerprints` routes in `server.js`, and the Fingerprints section of `public/engine.js`. In the engine, the **Fingerprints…** button (under the Microcosm header) opens the sheet.
+
+- **Render key.** Every generated stem gets a key: the SHA-256 of everything its render depends on (the stem definition, tempo, meter, key, seeds, chord chart, Lush switches, sample rate, partner stems, and `RENDER_VER` in `engine.js`). Bump `RENDER_VER` whenever a change to `synth.js` alters how a stem sounds, so old fingerprints are flagged instead of trusted.
+- **Save.** Encodes each stem and its two complexity layers as FLAC, hashes the stored bytes, uploads them to `fingerprints/audio/<id>/`, then saves the manifest `fingerprints/<id>.json`. The server re-hashes every file before it accepts the manifest. A saved fingerprint never changes; "Save as new fingerprint" records the loaded one as its `parent`.
+- **Load.** Needs the engine started and every instrument stopped. Downloads the audio, checks each file's SHA-256 and decodes it into a cache keyed by render key. It then sets the pack, the key, seeds, Lush switches, tempo and meter, sends the kit, and builds any stem that is not already the saved one. A stem whose key matches comes from the saved audio and renders nothing. Pads and Microcosm boxes are restored last.
+- **Three outcomes**, shown under the button: *Proven* (all audio matched its checksum, nothing rendered); *Rebuilt* (a file was missing or damaged, so that stem was rendered from the recipe; the page then encodes it and compares the bytes with the manifest and reports *identical* or *does not match, listen before the show*); and a refusal to load if the files cannot be read at all. After listening, **Accept as proven audio** replaces the audio of the loaded fingerprint with what is live.
+- **Access.** Operator only (`x-engine-key` or the operator cookie; writes also need the same origin). In public mode a stranger gets 404 for every fingerprint URL.
+- **A rebuild is equivalent, not identical.** Measured in Chromium: rendering the same stem twice differs by about -115 dB for stems with reverb (below the 16-bit step, but enough to change the FLAC bytes), and some stems (for example the Sub, which uses a feedback delay) can differ audibly between two renders (up to 3.5 dB in loudness shape; the waveform itself differs). So the manifest stores a 64-window loudness shape per layer; a rebuild is compared with it and reported as matching (within 1 dB) or listed with how far off it is. This is the reason to keep the frozen audio: only the audio is exact.
+- **Known limits.** The sheet does not yet restore a MusicXML chart's display (the notes are restored, the song title line may not be). A change to a sample file that a stem uses is not part of the render key. Loading while instruments play is refused rather than cross-faded.

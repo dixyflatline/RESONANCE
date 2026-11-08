@@ -76,6 +76,11 @@
   .kitvoices { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:8px; font-size:12px; color:var(--muted); } .kitvoices .kv b { color:var(--text, #dfe6f5); font-weight:600; margin-right:4px; } .kitone select { width:100%; }
   .kitedit { margin-top:10px; border:1px solid var(--line); border-radius:10px; padding:8px 10px; } .kitedit summary { cursor:pointer; font-size:12px; color:var(--muted); } .kitgrid { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; } .kitgrid label { display:flex; flex-direction:column; gap:3px; } .kitgrid select { width:100%; min-width:0; } #skSave { flex:none; background:#27406e; border-color:#3d5f9c; }
   .kittpl { margin:-4px 0 8px; font-size:12px; color:var(--muted); line-height:1.5; } .kittpl b { color:var(--text); font-weight:600; } .kittpl span { white-space:nowrap; }
+  #fps { position:fixed; inset:0; z-index:900; background:rgba(6,8,14,.86); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:20px; } #fps[hidden] { display:none; }
+  #fpBody { overflow:auto; padding:14px 18px; display:flex; flex-direction:column; gap:12px; } #fpBody h3 { margin:0; font-size:13px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+  .fpform { display:flex; gap:8px; flex-wrap:wrap; } .fpform input { flex:1 1 180px; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:#0b0e1c; color:inherit; }
+  .fprow { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); } .fprow .muted, #fpBody .muted { color:var(--muted); font-size:12px; }
+  .fpstatus { font-size:12px; padding:4px 8px; border-radius:8px; border:1px solid var(--line); margin:4px 0; } .fpstatus.ok { border-color:#3a8f5c; color:#8fe0b0; } .fpstatus.warn { border-color:#c98a2b; color:#f0c070; } .fpstatus[hidden] { display:none; }
   #kitBtn { padding:5px 12px; font-size:12px; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #kitBtn.busy { border-color:var(--accent); box-shadow:0 0 10px rgba(127,179,255,.35); }
   #packList { overflow:auto; padding:14px 18px; display:flex; flex-direction:column; gap:12px; }
   .sheet > footer { padding:10px 18px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
@@ -236,6 +241,8 @@
 </aside>
 <section id="fxpanel" aria-label="Microcosm effect">
   <div class="row"><h1>MICROCOSM<small>granular effect · two boxes</small></h1><button id="kitBtn" type="button" title="Kit (the sound), templates (the notes) and favorites (saved combinations)">Kit · Templates…</button></div>
+  <div class="row"><button id="fpBtn" type="button" title="Fingerprints: save what is live as a proven state, or load one without rendering">Fingerprints…</button></div>
+  <div id="fpStatus" class="fpstatus" hidden></div>
   <div id="kitTpl" class="kittpl" hidden></div>
   <div class="fxhint" id="fxIdle">Start the engine to use the effect.</div>
   <div class="fxlive">
@@ -289,6 +296,16 @@
     <footer><span>Kits are files in <code>soundkits/</code>, favorites in <code>favorites/</code>; commit the ones you trust.</span><button id="kitsRescan">Refresh</button></footer>
   </div>
 </div>
+<div id="fps" hidden>
+  <div class="sheet" role="dialog" aria-label="Fingerprints">
+    <header>
+      <h2>Fingerprints<small>A fingerprint is a saved, proven state: sounds, templates, key, tempo, seeds and settings, with the rendered audio. Loading a proven one renders nothing. Stop all instruments before loading.</small></h2>
+      <button id="fpClose">Close</button>
+    </header>
+    <div id="fpBody"></div>
+    <footer><span>Recipes are text files in <code>fingerprints/</code> (commit them); the audio is in <code>fingerprints/audio/</code> (not in git: back it up).</span></footer>
+  </div>
+</div>
 <div id="packs" hidden>
   <div class="sheet" role="dialog" aria-label="Sample packs">
     <header>
@@ -305,6 +322,7 @@
 <script src="microcosm.js"></script>
 <script src="musicxml.js"></script>
 <script src="vendor/qrcode.js"></script>
+<script src="flac-encoder.js"></script>
 <script src="engine.js"></script>
 <div id="precount" hidden aria-live="assertive"></div>
 </body>
