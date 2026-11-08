@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // RESONANCE PoC supervisor for Fangzhang 方丈, the server (this is what `npm start` runs).
-//  - restarts the server automatically when server.js, lib/*.js or package.json change,
+//  - restarts the server automatically when server.js, lib/*.js or package.json change (not in a public show, and not with NO_WATCH=1:
+//    a live performance must not restart because a file was saved or updated),
 //  - restarts it when the web UI's "Restart server" button asks (the server exits with code 75),
 //  - restarts it if it crashes (and gives up if it keeps dying instantly, e.g. port already in use).
 // Use `npm run start:plain` to run the server without it.
@@ -38,6 +39,8 @@ function restart(why) {
   child.kill('SIGTERM');
 }
 
-setInterval(() => { const now = stamp(); if (now !== last) { last = now; setTimeout(() => restart('code changed'), 300); } }, 1000).unref();
+const WATCH = !(process.env.NO_WATCH === '1' || process.env.PUBLIC_URL || process.env.PUBLIC_MODE === '1');
+if (!WATCH) console.log('[run] Not watching the code for changes (public show or NO_WATCH=1): restart by hand after an update.');
+if (WATCH) setInterval(() => { const now = stamp(); if (now !== last) { last = now; setTimeout(() => restart('code changed'), 300); } }, 1000).unref();
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { quitting = true; if (child) child.kill(s); else process.exit(0); });
 start();
