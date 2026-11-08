@@ -1471,10 +1471,15 @@
   }
   function renderInputs(def, tempo) {
     return { v: RENDER_VER, def, tempo, bpb: cfg.beatsPerBar, mode: cfg.mode, key, seed: varSeed.has(def.id) ? varSeed.get(def.id) : seed, planSeed: seed, custom: custom || null, lush,
-      with: { bass: cfg.stems.some((x) => x.synth === 'mbass'), sub: cfg.stems.some((x) => x.synth === 'sub') }, sr: ctx.sampleRate, bars: def.bars || 8 };
+      with: def.synth === 'sub' || def.synth === 'mbass' ? { bass: cfg.stems.some((x) => x.synth === 'mbass'), sub: cfg.stems.some((x) => x.synth === 'sub') } : null, /* (only the low stems care which of them are present) */ sr: ctx.sampleRate, bars: def.bars || 8 };
   }
+  const rkParts = new Map(); /* render key -> a short hash of each input, so a changed key can say which input changed */
   async function renderKeyOf(def, tempo) {
-    try { return await sha256hex(JSON.stringify(renderInputs(def, tempo))); }
+    try {
+      const inp = renderInputs(def, tempo), k = await sha256hex(JSON.stringify(inp));
+      if (!rkParts.has(k)) { const parts = {}; for (const [n, v] of Object.entries(inp)) parts[n] = (await sha256hex(JSON.stringify(v ?? null))).slice(0, 8); rkParts.set(k, parts); }
+      return k;
+    }
     catch { return null; } /* no SHA-256 on this page: no render keys, so no fingerprints (the stems just render as always) */
   }
   const fpStemOrder = () => [...stems.values()].filter((st) => !st.def.file && st.buffer && st.buffer.rkey);
@@ -1521,7 +1526,7 @@
       for (const st of list) {
         const bufs = [st.buffer, ...(st.buffer.layers || [])], names = [];
         bufs.forEach((b, k) => { names.push(`s${i}-${k}.flac`); uploads.push([`s${i}-${k}.flac`, b]); });
-        stemMap[st.def.id] = { renderKey: st.buffer.rkey, files: names, sig: fpSigsOf(st.buffer), roll: st.buffer.roll || null, tplName: st.buffer.tplName || null, name: st.def.name };
+        stemMap[st.def.id] = { renderKey: st.buffer.rkey, files: names, parts: rkParts.get(st.buffer.rkey) || null, sig: fpSigsOf(st.buffer), roll: st.buffer.roll || null, tplName: st.buffer.tplName || null, name: st.def.name };
         i++;
       }
       const total = uploads.length, tag = reprove ? `?replace=1` : '';
@@ -1557,9 +1562,12 @@
       try {
         const bufs = [];
         for (const f of sm.files) {
-          const r = await fetch(`/api/fingerprints/${m.id}/audio/${f}`, { cache: 'no-store' });
-          if (!r.ok) throw new Error(r.status === 404 ? 'missing' : `HTTP ${r.status}`);
-          const ab = await r.arrayBuffer();
+          let ab = null, last = null; /* a dropped connection is retried for about 20 s: only a file the server says is not there is rebuilt */
+          for (let tryN = 0; tryN < 8 && !ab; tryN++) {
+            try { const r = await fetch(`/api/fingerprints/${m.id}/audio/${f}`, { cache: 'no-store' }); if (r.status === 404) { last = new Error('missing'); break; } if (!r.ok) throw new Error(`HTTP ${r.status}`); ab = await r.arrayBuffer(); }
+            catch (err) { last = err; await sleep(500 + tryN * 400); }
+          }
+          if (!ab) throw last || new Error('could not be read');
           if ((await sha256hex(new Uint8Array(ab))) !== filesM[f].sha256) throw new Error('damaged');
           bufs.push(await ctx.decodeAudioData(ab));
         }
@@ -1571,6 +1579,14 @@
     return problems;
   }
   const fpWait = async (cond, ms, what) => { const t = Date.now(); while (!cond()) { if (Date.now() - t > ms) throw new Error(`Timed out waiting for ${what}`); await sleep(120); } };
+  /* Everything a render depends on, from the recipe. It is applied before the kit and again just before the stems are checked, because a reconnect of the page to the server resets some of it. */
+  function fpApplyState(r) {
+    key = r.key; $('#key').value = key; seed = r.seed; varSeed.clear(); for (const [k, v] of Object.entries(r.varSeeds || {})) varSeed.set(k, v);
+      lush = { voices: r.lush.voices !== false, verb: r.lush.verb !== false }; $('#lushVoices').checked = lush.voices; $('#lushVerb').checked = lush.verb;
+      custom = r.custom || null; if (typeof xmlName !== 'undefined') xmlName = r.xmlName || '';
+      timeSel = r.timeSel || { meter: '4/4', feel: 1 }; $('#meter').value = timeSel.meter; $('#feel').value = String(timeSel.feel);
+      tempoOverride = r.tempoOverride || null; cfg.beatsPerBar = r.beatsPerBar; cfg.tempo = r.tempo; $('#bpm').value = r.tempo; $('#tempo').textContent = `${r.tempo} BPM · ${meterText()}`;
+  }
   async function fpLoad(id) {
     if (fp.busy) throw new Error('A fingerprint is being saved or loaded');
     if (!started) throw new Error('Start the engine first');
@@ -1585,22 +1601,23 @@
       let kd = await fpFetchJson('/api/kits');
       if (kd.base !== r.base) { send({ type: 'pack', id: r.base, reload: true }); await fpWait(() => cfg.pack && cfg.pack.id === r.base && curPackId === r.base && !switching && !rendering, 180000, 'the pack'); kd = await fpFetchJson('/api/kits'); }
       /* 2. the state every render depends on, before anything renders */
-      key = r.key; $('#key').value = key; seed = r.seed; varSeed.clear(); for (const [k, v] of Object.entries(r.varSeeds || {})) varSeed.set(k, v);
-      lush = { voices: r.lush.voices !== false, verb: r.lush.verb !== false }; $('#lushVoices').checked = lush.voices; $('#lushVerb').checked = lush.verb;
-      custom = r.custom || null; if (typeof xmlName !== 'undefined') xmlName = r.xmlName || '';
-      timeSel = r.timeSel || { meter: '4/4', feel: 1 }; $('#meter').value = timeSel.meter; $('#feel').value = String(timeSel.feel);
-      tempoOverride = r.tempoOverride || null; cfg.beatsPerBar = r.beatsPerBar; cfg.tempo = r.tempo; $('#bpm').value = r.tempo; $('#tempo').textContent = `${r.tempo} BPM · ${meterText()}`;
+      fpApplyState(r);
       fp.active = m; fp.hits = 0; fp.misses = 0; fp.missed = [];
       /* 3. the kit */
       const cur = (kd.current && kd.current.picks) || {}, want = r.picks || {};
       const mixKey = (x) => JSON.stringify(x || {});
       const same = (cur.kit && cur.kit !== 'mix' ? cur.kit : null) === (want.kit || null) && (cur.melodic || null) === (want.melodic || null) && (cur.rhythmic || null) === (want.rhythmic || null) && mixKey(cur.mix) === mixKey(want.mix);
-      if (!same) {
+      const plain = !want.kit && !want.mix && !want.melodic && !want.rhythmic;
+      if (plain && same && kd.current.composed) { /* the pack's own sounds were saved, and the live ones went through a kit swap (which changes a few stem settings): reload the pack as it is */
+        const rev0 = cfg.pack.rev ?? 0; send({ type: 'pack', id: r.base, reload: true });
+        await fpWait(() => (cfg.pack.rev ?? 0) !== rev0 && !switching && !rendering, 240000, 'the pack');
+      } else if (!same) {
         const rev0 = cfg.pack.rev ?? 0;
-        send({ type: 'kit', name: m.name, kit: want.kit || undefined, mix: want.mix || undefined, melodic: want.melodic || undefined, rhythmic: want.rhythmic || undefined, micro: r.micro || undefined });
+        if (plain) send({ type: 'pack', id: r.base, reload: true }); else send({ type: 'kit', name: m.name, kit: want.kit || undefined, mix: want.mix || undefined, melodic: want.melodic || undefined, rhythmic: want.rhythmic || undefined, micro: r.micro || undefined });
         await fpWait(() => (cfg.pack.rev ?? 0) !== rev0 && !switching && !rendering, 240000, 'the kit');
       }
       /* 4. every generated stem whose render key is not the one it should have is built now (from the fingerprint's audio where it has it) */
+      fpApplyState(r); /* (a reconnect while the kit loaded may have reset the seed, tempo or key) */
       const want2 = [];
       for (const st of stems.values()) { if (st.def.file) continue; const rk = await renderKeyOf(st.def, cfg.tempo); const cached = fp.cache.has(rk), b = st.buffer;
         if (!b || b.rkey !== rk || (cached && !b.fromFp) || (!cached && b.fromFp)) want2.push(st.def); /* the live stem must come from the fingerprint's audio exactly when the fingerprint has it */
@@ -1614,7 +1631,7 @@
       buildStemRows(); applyFx(); reconcile(); renderRows(); kitBar(); updateRunInfo();
       /* 6. what we can say about it */
       const rebuilt = fp.misses;
-      if (!rebuilt && !problems.length) fp.status = { kind: 'proven', text: `Proven: ${fp.hits} stems from the saved audio, nothing rendered`, rebuilt: 0 };
+      if (!rebuilt && !problems.length) fp.status = { kind: 'proven', text: `Proven: ${[...stems.values()].filter((s) => s.buffer && s.buffer.fromFp).length} stems from the saved audio, nothing rendered`, rebuilt: 0 };
       else fp.status = { kind: 'rebuilt', text: `${rebuilt} stem${rebuilt === 1 ? '' : 's'} rebuilt from the recipe` + (problems.length ? ` (${problems.map((p) => `${p.stem}: ${p.why}`).join('; ')})` : ''), rebuilt, problems };
       if (rebuilt) fpCompareRebuilt(m); /* in the background: does the rebuild match the proven audio? */
       toast('fp', rebuilt ? 'err' : 'ok', rebuilt ? `Loaded ${m.name}, but ${fp.status.text}. Listen before the show.` : `✓ ${m.name} is live (proven)`, rebuilt ? 15000 : undefined);
@@ -1626,7 +1643,7 @@
     const stemsM = m.audio.stems; let same = 0; const differ = [];
     for (const st of stems.values()) {
       const sm = stemsM[st.def.id]; if (!sm || !sm.sig || !st.buffer || st.buffer.fromFp) continue;
-      if (sm.renderKey !== st.buffer.rkey) { differ.push(`${sm.name || st.def.name} (inputs changed)`); continue; } /* the recipe, the synth or a setting is not what it was when proven */
+      if (sm.renderKey !== st.buffer.rkey) { const now = rkParts.get(st.buffer.rkey) || {}, was = sm.parts || {}, names = Object.keys({ ...now, ...was }).filter((n) => now[n] !== was[n]); differ.push(`${sm.name || st.def.name} (inputs changed: ${names.join(', ') || 'unknown'})`); continue; } /* the recipe, the synth or a setting is not what it was when proven */
       const gap = fpSigGap(fpSigsOf(st.buffer), sm.sig);
       if (gap <= 1) same++; else differ.push(`${sm.name || st.def.name} (up to ${gap === Infinity ? 'a different length' : gap.toFixed(1) + ' dB'} off)`);
     }
