@@ -248,6 +248,8 @@ const server = http.createServer((req, res) => {
   catch (e) { log('request error: ' + (e && e.message)); try { if (!res.headersSent) res.writeHead(500); res.end(); } catch { /* already gone */ } }
 });
 server.headersTimeout = 15000; server.requestTimeout = 60000; // slow or stalled requests are dropped
+let engineLeftAt = 0, idleSince = 0; // when the engine page last went away; since when the room has been open with no engine
+const GATE_IDLE_MS = (Number(process.env.GATE_IDLE_MIN) || 15) * 60000; // a room left open with no engine for this long closes by itself
 let gateOpen = process.env.GATE ? process.env.GATE === 'open' : !PUBLIC_MODE; // the audience gate: in public mode it starts closed, and you open it from the engine menu when the show begins
 
 function handle(req, res) {
@@ -457,7 +459,7 @@ function handleInput(msg, source, sender) {
     }
     case 'gate': { // open or close the room to the audience (engine / HTTP only); closing also sends the phones that are in back to the waiting page
       if (source === 'client' || typeof msg.open !== 'boolean' || msg.open === gateOpen) return;
-      gateOpen = msg.open; log(`audience ${gateOpen ? 'OPEN: phones can join' : 'CLOSED: phones are sent out'} (${source})`);
+      gateOpen = msg.open; idleSince = gateOpen && !engineSocket ? Date.now() : 0; log(`audience ${gateOpen ? 'OPEN: phones can join' : 'CLOSED: phones are sent out'} (${source})`);
       if (!gateOpen) for (const c of wss.clients) if (c.role === 'client' && !c.simName) c.close(4004, 'The show is not open yet');
       broadcastState(); return;
     }
@@ -563,6 +565,9 @@ function claimEngine(ws) {
   engineSocket = ws;
   state.playing.clear();
   log('engine connected');
+  idleSince = 0;
+  // Pressing Start on the engine page opens the room to the audience (public mode). A running engine that only reconnects after a network blip (gone under a minute) leaves the gate as the operator set it.
+  if (PUBLIC_MODE && !gateOpen && !(engineLeftAt && Date.now() - engineLeftAt < 60000)) { gateOpen = true; log('audience OPEN: the engine started, phones can join'); }
   broadcastState();
 }
 
@@ -612,7 +617,7 @@ wss.on('connection', (ws, req) => {
 
   ws.on('close', () => {
     if (ws.ip) { const n = (perIp.get(ws.ip) || 1) - 1; if (n > 0) perIp.set(ws.ip, n); else perIp.delete(ws.ip); }
-    if (ws === engineSocket) { engineSocket = null; state.playing.clear(); log('engine disconnected'); }
+    if (ws === engineSocket) { engineSocket = null; engineLeftAt = idleSince = Date.now(); state.playing.clear(); log('engine disconnected'); }
     if (ws.role === 'client') act('client', ws, 'leave', {});
     broadcastState();
   });
@@ -692,13 +697,18 @@ if (config.onePager) {
   sim.setBot(4, { on: false }); // four simulated people, not five
   setTimeout(() => { sim.start(); log('one-page mode: the core layers are on; four simulated people are in the room'); broadcastState(); }, 1500);
 }
+setInterval(() => { // forgotten room: open, no engine running for GATE_IDLE_MIN minutes -> close it
+  if (!PUBLIC_MODE || !gateOpen || engineSocket) { if (engineSocket) idleSince = 0; return; }
+  if (!idleSince) idleSince = Date.now();
+  if (Date.now() - idleSince >= GATE_IDLE_MS) { log(`audience CLOSED automatically: no engine for ${Math.round(GATE_IDLE_MS / 60000)} minutes`); handleInput({ type: 'gate', open: false }, 'timer'); }
+}, Math.min(30000, GATE_IDLE_MS / 2)).unref();
 process.on('uncaughtException', (e) => { log('unexpected error, carrying on: ' + (e && e.stack || e)); }); // the show goes on; the cause is in the log
 process.on('unhandledRejection', (e) => { log('unexpected rejection, carrying on: ' + (e && e.stack || e)); });
 server.listen(PORT, () => {
   console.log('\n  Sample packs (default marked *):');
   for (const p of packList) console.log(`   ${p.id === active.id ? '*' : p.playable ? ' ' : 'x'} ${p.name} (${p.id}): ${p.stems.length} stems, ${p.tempo} BPM${p.warnings.length ? ', ' + p.warnings.length + ' warning(s), see: npm run packs' : ''}`);
   if (ENGINE_KEY) console.log('  ENGINE_KEY is set: open the engine as /engine?key=…');
-  if (PUBLIC_MODE) console.log(`  PUBLIC MODE${PUBLIC_URL ? ': ' + PUBLIC_URL + ' (the QR code in the engine menu points here)' : ''}\n  Strangers can reach only the audience page and the WebSocket; everything else needs the key.\n  Audience gate: ${gateOpen ? 'OPEN' : 'CLOSED (phones wait until you press "Open to audience" in the engine menu)'}`);
+  if (PUBLIC_MODE) console.log(`  PUBLIC MODE${PUBLIC_URL ? ': ' + PUBLIC_URL + ' (the QR code in the engine menu points here)' : ''}\n  Strangers can reach only the audience page and the WebSocket; everything else needs the key.\n  Audience gate: ${gateOpen ? 'OPEN' : 'CLOSED (it opens when you press Start on the engine page; it closes by itself ' + Math.round(GATE_IDLE_MS / 60000) + ' minutes after the engine goes away)'}`);
   console.log('\n  RESONANCE · Fangzhang 方丈 (server)');
   console.log(`  Dantian 丹田 (engine; open on the machine wired to the PA): http://localhost:${PORT}/engine`);
   console.log(`  Rehearsal monitor and audience simulator (this machine only${ENGINE_KEY ? ', or with the key' : ''}): http://localhost:${PORT}/rehearsal${ENGINE_KEY ? '?key=…' : ''}`);

@@ -20,23 +20,28 @@ A small program on the laptop (`cloudflared`) opens an outbound link to Cloudfla
 
 ## Each show
 
+One command does everything:
+
 ```bash
-# Once per show: make a new key (the password to your engine). Never reuse one, never put it in git or on the poster.
-npm run keygen
-
-# Terminal 1: the server. PUBLIC_URL makes the engine QR code encode the permanent address and switches on public mode (see "Security" below).
-ENGINE_KEY=<the key> PUBLIC_URL=https://play.01melody.com npm start
-
-# Terminal 2: the tunnel
-npm run tunnel
-
-# Open the engine on this machine (the audio plays here):
-http://localhost:8080/engine?key=<the key>
+npm run show
 ```
 
-The ☰ menu QR code now shows `https://play.01melody.com/`. Print or project that code.
+It makes a fresh key, starts the server in public mode, starts the tunnel, waits until both are up, and opens the engine page in your browser with the key. It prints the key once (keep it private). Then press **Start** on the engine page to open the room. Ctrl-C stops everything.
 
-**The room opens when you press Start.** In public mode the audience gate starts CLOSED. Phones that scan the code see "The show has not opened yet" and join by themselves a few seconds after you press **Start** on the engine page. Until then they can explore their pad with no sound, and the music buttons at the bottom left (start music, stop all instruments) do not affect the gate. The **Audience** pill in the engine's header always shows the state ("Audience open · 37" or "Audience closed"); click it to open or close the room by hand. Closing asks first, then sends every phone back to the waiting page. Opening the engine page without pressing Start (standby) does not open the room, and a running engine that only reconnects after a network blip leaves the gate as you set it.
+Options: `npm run show -- --no-tunnel` (server only, for practice without the internet), `--no-open` (do not open the browser), `--verbose` (show every server log line), `--key=<key>` (reuse a key). Settings: `PUBLIC_URL` (default `https://play.01melody.com`), `PORT` (default 8080), `TUNNEL_NAME` (default `resonance`).
+
+**The same thing by hand**, in two terminals:
+
+```bash
+npm run keygen                                   # a new key for this show
+ENGINE_KEY=<the key> PUBLIC_URL=https://play.01melody.com npm start    # Terminal 1: the server
+npm run tunnel                                   # Terminal 2: the tunnel
+# then open the engine on this machine: http://localhost:8080/engine?key=<the key>
+```
+
+The ☰ menu QR code shows `https://play.01melody.com/`. Print or project that code.
+
+**The room opens when you press Start.** In public mode the audience gate starts CLOSED. Phones that scan the code see "The show has not opened yet" and join by themselves a few seconds after you press **Start** on the engine page. Until then they can explore their pad with no sound, and the music buttons at the bottom left (start music, stop all instruments) do not affect the gate. The **Audience** pill in the engine's header always shows the state ("Audience open · 37" or "Audience closed"); click it to open or close the room by hand. Closing asks first, then sends every phone back to the waiting page. Opening the engine page without pressing Start (standby) does not open the room, and a running engine that only reconnects after a network blip leaves the gate as you set it. The room closes by itself 15 minutes after the engine goes away.
 
 ## Before doors open
 

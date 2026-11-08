@@ -58,6 +58,8 @@ Run these in Terminal on the Mac, inside `resonance-poc`.
 
 ## Part 5. Each show
 
+The short way: in Terminal, in `resonance-poc`, run `npm run show`. It does steps 0 to 3 below for you (new key, server, tunnel, opens the engine page). Then continue at step 4.
+
 0. Make a new key for this show: `npm run keygen`. Copy it somewhere private (not git, not the poster).
 1. Terminal 1: `ENGINE_KEY=<the key> PUBLIC_URL=https://play.01melody.com npm start`. The server refuses to start without a strong key.
 2. Terminal 2: `npm run tunnel`
@@ -80,19 +82,3 @@ Run these in Terminal on the Mac, inside `resonance-poc`.
 | The page says "The show has not opened yet" | The audience gate is closed. Press **Start** on the engine page, or click the **Audience** pill in its header. |
 | The engine page answers "Public show: open the engine as /engine?key=…" | Add `?key=<the key>` to the address once; the browser then remembers it for 12 hours. |
 | Your own phone is locked out after typing the key wrong | Five wrong keys lock an address for a minute; wait, or use the laptop itself (it is never locked out). |
-
-## Part 6. Send visitors to 01melody.com when the show is offline (optional, free)
-
-Without this, anyone who opens `play.01melody.com` while the show is off sees a Cloudflare error (502 or 1033). With it, they land on your website instead, so a scan of the poster on a night you are not performing still reaches you. A live show is not affected.
-
-1. In the Cloudflare dashboard open **Workers & Pages** → **Create** → **Create Worker**. Name it `resonance-offline`, press **Deploy**, then **Edit code**.
-2. Replace everything with the contents of `tools/tunnel/offline-redirect.worker.js` from this repo (change `FALLBACK` at the top if you want a different page, for example `https://01melody.com/live`). Press **Deploy**.
-3. Open the Worker's **Settings** → **Domains & Routes** → **Add** → **Route**. Route: `play.01melody.com/*`. Zone: `01melody.com`. Save.
-4. Test: stop the server (Ctrl-C in Terminal 1) and reload `https://play.01melody.com`. You should land on `https://01melody.com`. Start the server again and the audience page returns.
-
-Notes:
-
-- The free plan allows 100,000 Worker requests a day. A page load and a phone joining count as one request each; the messages while someone plays do not.
-- The redirect is temporary (302), so browsers will not remember it.
-- It also catches a server that crashed mid-show, so a new scanner is sent to your website instead of an error.
-- It does not change the "show has not opened yet" page. That page appears when the server is running but the room is closed.

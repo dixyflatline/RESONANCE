@@ -13,7 +13,8 @@
     "tunnel": "cloudflared tunnel run resonance",
     "build-netlify": "node tools/build-netlify.js",
     "check-public": "node tools/check-public.js",
-    "keygen": "node tools/keygen.js"
+    "keygen": "node tools/keygen.js",
+    "show": "node tools/show.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
