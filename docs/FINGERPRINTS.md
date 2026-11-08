@@ -62,13 +62,22 @@ Saved fingerprints are immutable. "Save as new" writes a new file with `parent` 
 
 ## Sizes
 
-About 7 MB per stem layer as 16-bit WAV, 21 layers per kit, so about 150 MB per fingerprint uncompressed and roughly 60 to 80 MB as FLAC. A set of 20 fingerprints is about 1.5 GB. FLAC rather than MP3 or Opus, because lossy codecs break the sample-exact seam where each loop wraps.
+Measured with the encoder below on real rendered stems (38-second stereo loops, 48 kHz): FLAC is 16% to 35% of the 16-bit WAV size, about 1 to 2.6 MB per stem layer. A fingerprint has about 21 layers, so roughly 30 to 50 MB, and a set of 20 fingerprints is roughly 0.6 to 1 GB. FLAC rather than MP3 or Opus, because lossy codecs break the sample-exact seam where each loop wraps.
+
+Saving a fingerprint encodes each layer in about 0.4 s (measured on a slow 2-core test machine, so faster on the performance laptop). Loading decodes each layer in about 0.1 to 0.2 s, which is what replaces the 6 to 22 s render of each layer.
+
+## The FLAC encoder (built)
+
+`public/flac-encoder.js` is a dependency-free lossless FLAC encoder, so nothing has to be installed (no ffmpeg or flac) and it works offline at a venue. `ResonanceFlac.encodeAudioBuffer(audioBuffer)` returns the bytes of a `.flac` file. Samples are rounded to 16 bits as `round(x * 32768)`, which is the only loss (the render is 32-bit float, 16-bit is the stored precision).
+
+- Tested with `npm run test-flac`: nine tricky signals (silence, noise, clipping, one-sample blocks) are encoded and decoded again with an independent decoder in the test, which also checks every frame's checksum. Samples must come back identical. If ffmpeg is installed it is used as a second opinion. On the development machine ffmpeg also decoded real rendered stems with zero differences.
+- Browsers decode the files with `decodeAudioData`. **A browser's decoded floats are not guaranteed to equal `int / 32768` exactly**: Chromium, for example, divides positive 16-bit samples by 32767, which differs by less than one 16-bit step (below -90 dB, inaudible) on loud positive samples. So checksums in a manifest are over the **stored file bytes** (SHA-256 of the `.flac`), never over decoded audio. Firefox has not been checked yet.
+- It uses fixed predictors, not the heavier linear prediction of the reference encoder, so files are a little larger than `flac -8` would make them.
 
 ## Open questions and risks
 
-Resolved: naming (fingerprint) and where the audio lives (in the repo, git-ignored).
+Resolved: naming (fingerprint), where the audio lives (in the repo, git-ignored), and FLAC encoding (a built-in JavaScript encoder, see above).
 
-- **Encoding FLAC.** Browsers cannot encode FLAC natively. Options: the engine page sends 16-bit WAV to the server, which compresses it with `flac` or `ffmpeg` if installed (otherwise keeps WAV); or a small JavaScript FLAC encoder in the page. Decide after checking what is installed on the performance laptop.
 - **Public mode.** Saved fingerprints and their audio are operator-only, like the sound kits: they are never served to the audience.
 - **Firefox.** The render and checksum behavior should be checked in Firefox, the default performance browser.
 

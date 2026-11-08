@@ -15,6 +15,7 @@
     "check-public": "node tools/check-public.js",
     "keygen": "node tools/keygen.js",
     "show": "node tools/show.js",
+    "test-flac": "node tools/test-flac.js",
     "deploy-offline": "npx wrangler deploy --config tools/tunnel/wrangler.toml"
   },
   "dependencies": {
