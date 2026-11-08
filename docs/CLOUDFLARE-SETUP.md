@@ -82,3 +82,35 @@ The short way: in Terminal, in `resonance-poc`, run `npm run show`. It does step
 | The page says "The show has not opened yet" | The audience gate is closed. Press **Start** on the engine page, or click the **Audience** pill in its header. |
 | The engine page answers "Public show: open the engine as /engine?key=…" | Add `?key=<the key>` to the address once; the browser then remembers it for 12 hours. |
 | Your own phone is locked out after typing the key wrong | Five wrong keys lock an address for a minute; wait, or use the laptop itself (it is never locked out). |
+
+## Part 6. Send visitors to 01melody.com when the show is offline (optional, free)
+
+Without this, anyone who opens `play.01melody.com` while the show is off sees a Cloudflare error (502 or 1033). With it, they land on your website instead, so a scan of the poster on a night you are not performing still reaches you. A live show is not affected. It uses a small Cloudflare Worker (`tools/tunnel/offline-redirect.worker.js`).
+
+### Method A (recommended): one command from Terminal
+
+Cloudflare's dashboard changes its Worker screens often, so this method does not depend on them.
+
+1. In Terminal, in `resonance-poc`, run `npx wrangler login`. A browser tab opens. Sign in to Cloudflare if asked and press **Allow**. Back in Terminal it says you are logged in. (If npx asks to install wrangler, answer `y`.)
+2. Run `npm run deploy-offline`. It uploads the Worker and attaches it to `play.01melody.com/*` (the settings are in `tools/tunnel/wrangler.toml`). It ends with a line such as `Deployed resonance-offline` and lists the route.
+3. If it complains that the route or zone cannot be found, check that `01melody.com` is an active site in your Cloudflare account and that `play` has a DNS record with an **orange** cloud (the `cloudflared tunnel route dns` command makes it that way).
+4. To change where people land, edit the `FALLBACK` line at the top of `tools/tunnel/offline-redirect.worker.js` and run `npm run deploy-offline` again.
+
+### Method B: in the Cloudflare dashboard
+
+1. Go to **Workers & Pages** and choose **Create application**. Start from the simplest template (for example "Hello World"). Name it `resonance-offline` and deploy it.
+2. Open the Worker and find its code editor (an **Edit code** button, or a pencil or code icon; if the dashboard offers only a Git connection, use Method A instead). Replace the code with the contents of `tools/tunnel/offline-redirect.worker.js` and deploy.
+3. Open the Worker's **Settings** → **Domains & Routes** → **Add** → **Route**. Choose zone `01melody.com`, route `play.01melody.com/*`, and add the route.
+
+### Test it
+
+Stop the show (Ctrl-C in the terminal running `npm run show`) and reload `https://play.01melody.com` in a private browser window. You should land on `https://01melody.com`. Start the show again and the audience page returns.
+
+### Notes
+
+- The route works because the `play` DNS record is proxied (orange cloud). Do not turn it grey.
+- The free plan allows 100,000 Worker requests a day. A page load and a phone joining count as one request each; the messages while someone plays do not.
+- The redirect is temporary (302), so browsers will not remember it.
+- It also catches a server that crashed mid-show, so a new scanner is sent to your website instead of an error.
+- It does not change the "show has not opened yet" page. That page appears when the server is running but the room is closed.
+- To remove it: Cloudflare dashboard, Workers & Pages, `resonance-offline`, delete (or `npx wrangler delete --config tools/tunnel/wrangler.toml`).
