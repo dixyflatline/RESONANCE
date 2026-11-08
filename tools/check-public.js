@@ -59,10 +59,10 @@ const firstMessage = (ws, type, ms = 8000) => new Promise((resolve) => {
     } catch (e) { bad('hosted page unreachable: ' + e.message); }
   }
 
-  // 2. A phone joins (the audience gate starts CLOSED in public mode: press "Audience: CLOSED" in the engine menu to open the room)
+  // 2. A phone joins (the audience gate starts CLOSED in public mode: it opens when you press Start on the engine)
   let phone = await open('role=client');
   let gateClosed = false;
-  if (phone.closed === 4004) { gateClosed = true; warn('the audience gate is CLOSED, so phones are told to wait. That is right before the show; open it in the engine menu to test a full join.'); }
+  if (phone.closed === 4004) { gateClosed = true; warn('the audience gate is CLOSED, so phones are told to wait. That is right before the show; press Start on the engine (or click the Audience pill) to test a full join.'); }
   else if (phone.error || phone.closed) bad(`a phone could not open the WebSocket (${phone.error || 'closed ' + phone.closed})`);
   else {
     const cfg = await firstMessage(phone.ws, 'config');

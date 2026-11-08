@@ -125,6 +125,8 @@
   #drawer section { display:flex; flex-direction:column; gap:6px; } .dh { margin-bottom:2px; }
   .pill { display:inline-flex; align-items:center; gap:6px; font-size:11px; padding:3px 9px; border-radius:99px; border:1px solid var(--line); background:#0d1020; white-space:nowrap; }
   .pill i, #srvBig i { width:9px; height:9px; border-radius:50%; background:#6fd39b; box-shadow:0 0 8px #6fd39b; flex:none; display:inline-block; }
+  .pill[hidden] { display:none; }
+  .pill.gate { font:inherit; font-size:11px; cursor:pointer; color:#bfeed3; } .pill.gate.closed { color:#ffd9a8; border-color:#7a5a2f; background:#2a2014; } .pill.gate.closed i { background:#e0a040; box-shadow:0 0 8px #e0a040; }
   .pill.ok { color:#bfeed3; } .pill.restarting, .pill.down { color:#ffd2ca; border-color:#7a2f2f; background:#2a1416; }
   .pill.restarting i, .pill.down i, #srvBig.restarting i, #srvBig.down i { background:#ef5a4a; box-shadow:0 0 10px #ef5a4a; }
   .pill.restarting i, #srvBig.restarting i { animation:blink .5s infinite alternate; }
@@ -162,7 +164,6 @@
     <div id="urls"></div>
     <div id="qr" title="Scan with a phone camera" style="background:#fff;padding:8px;border-radius:8px;width:150px;margin-top:8px"></div>
     <div class="label" id="qrhint" style="margin-top:4px;font-size:11px;opacity:.7">Scan to join. Phone must be on the same Wi-Fi.</div>
-    <button id="gateBtn" type="button" title="Open the room when the show starts; close it afterwards. Closing sends the phones that are in back to a waiting page." style="margin-top:10px;width:100%;padding:10px;border-radius:8px;border:1px solid #444;background:#222;color:#eee;font:inherit;cursor:pointer">Audience: …</button>
   </section>
   <section><div class="label dh">Fangzhang 方丈 · server</div>
   <div id="srvBig" class="ok"><i></i><div><b id="srvState">Checking…</b><div id="srvDetail" class="muted"></div></div></div>
@@ -173,7 +174,7 @@
 <div id="toasts" aria-live="polite"></div>
 <div id="srvBanner" hidden role="alert"></div>
 <aside>
-  <div class="row"><h1>RESONANCE<small>Dantian 丹田 · audio engine, plays on this machine</small></h1><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="menuBtn" aria-label="Menu" title="Packs, join QR, server">☰</button></div>
+  <div class="row"><h1>RESONANCE<small>Dantian 丹田 · audio engine, plays on this machine</small></h1><span style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none"><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button></span><button id="menuBtn" aria-label="Menu" title="Packs, join QR, server">☰</button></div>
   <div id="alert" hidden></div>
   <div id="updateBar" hidden><span>The app was updated on the server.</span><button id="reloadBtn">Reload page</button></div>
 

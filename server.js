@@ -702,7 +702,7 @@ setInterval(() => { // forgotten room: open, no engine running for GATE_IDLE_MIN
   if (!idleSince) idleSince = Date.now();
   if (Date.now() - idleSince >= GATE_IDLE_MS) { log(`audience CLOSED automatically: no engine for ${Math.round(GATE_IDLE_MS / 60000)} minutes`); handleInput({ type: 'gate', open: false }, 'timer'); }
 }, Math.min(30000, GATE_IDLE_MS / 2)).unref();
-process.on('uncaughtException', (e) => { log('unexpected error, carrying on: ' + (e && e.stack || e)); }); // the show goes on; the cause is in the log
+process.on('uncaughtException', (e) => { if (e && (e.code === 'EADDRINUSE' || e.code === 'EACCES')) { console.error(`\n  Port ${PORT} is not available (${e.code}). Another copy of the server may still be running: stop it, or start with a different PORT.\n`); process.exit(1); } log('unexpected error, carrying on: ' + (e && e.stack || e)); }); // the show goes on; the cause is in the log
 process.on('unhandledRejection', (e) => { log('unexpected rejection, carrying on: ' + (e && e.stack || e)); });
 server.listen(PORT, () => {
   console.log('\n  Sample packs (default marked *):');
