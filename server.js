@@ -402,7 +402,7 @@ const soundKitList = () => Sound.scanSoundKits(SOUNDKITS_DIR);
 function kitInfo() {
   rescan();
   const cat = Kits.catalog(activeBase, packList, activePicks);
-  return { canKit: cat.canKit, roles: cat.roles, kits: kitList(), soundKits: soundKitList().map(Sound.publicSoundKit), slots: Sound.SLOTS.map((id) => ({ id, name: Sound.SLOT_NAMES[id], voices: Sound.ALLOWED[id].map((v) => ({ id: v, name: Sound.VOICE_NAMES[v] })) })), voiceLib: Sound.voiceLibrary(soundKitList()), current: { kit: activeKit && activeKit.id, picks: activePicks, mix: activePicks.mix || {} }, pending: kitPending ? { name: kitPending.kit.name, roles: kitPending.roles } : null, base: activeBase.id };
+  return { canKit: cat.canKit, roles: cat.roles, kits: kitList(), soundKits: soundKitList().map(Sound.publicSoundKit), slots: Sound.SLOTS.map((id) => ({ id, name: Sound.SLOT_NAMES[id], voices: Sound.ALLOWED[id].map((v) => ({ id: v, name: Sound.VOICE_NAMES[v] })) })), voiceLib: Sound.voiceLibrary(soundKitList()), voiceCats: Sound.CATEGORIES, current: { kit: activeKit && activeKit.id, picks: activePicks, mix: activePicks.mix || {} }, pending: kitPending ? { name: kitPending.kit.name, roles: kitPending.roles } : null, base: activeBase.id };
 }
 /** Ask for sounds: { id } (a favorite) or { kit?, melodic, rhythmic, name?, micro? } (a sound kit, a melodic and a rhythmic template). The groups that change fade out first. */
 function requestKit(msg, source) {

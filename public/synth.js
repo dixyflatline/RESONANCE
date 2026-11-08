@@ -771,8 +771,8 @@
      pluck, bell, pad, sub and sample are polyphonic: every event is its own sound. glide and acid are mono: one oscillator per line, notes that
      touch are joined by a slide. Gains in events are on the pluck scale; LEVEL maps them to each voice. */
   const MONO_VOICES = new Set(['glide', 'acid']);
-  const VOICE_NAMES = ['pluck', 'bell', 'pad', 'sub', 'glide', 'acid', 'sample'];
-  const LEVEL = { pluck: 1, bell: 0.45, pad: 0.3, sub: 1, sample: 1 };
+  const VOICE_NAMES = ['pluck', 'bell', 'pad', 'sub', 'glide', 'acid', 'sample', 'solina', 'fmep', 'fmbell', 'fmkoto', 'fmbass', 'odbass', 'odlead', 'odpluck', 'odpad'];
+  const LEVEL = { pluck: 1, bell: 0.45, pad: 0.3, sub: 1, sample: 1, solina: 0.33, fmep: 0.55, fmbell: 0.55, fmkoto: 0.7, fmbass: 1.5, odbass: 1, odlead: 1.5, odpluck: 1.3, odpad: 0.33 };
   const MONO_GAIN = { glide: 0.1, acid: 0.075 }; /* the level of a mono line whose events have gain 0.3 */
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   /* A recorded voice stays inside the range of its instrument (the kit's "range") and inside the keys its recordings cover: a note outside moves by whole octaves, never stretched. */
@@ -834,6 +834,87 @@
     }
   }
   /* Plays events with a voice. o: { slow (mono lines of whole bars), rnd, pan/gain overrides for mono lines (by line name) } */
+  /* Solina-style string ensemble (the 1970s string machine, built from its published design, not from any recording): every key is two detuned sawtooth voices plus an octave-up pair,
+     a slow-attack, slow-release envelope and a gentle low-pass; everything then goes through the "ensemble": the dry signal plus three short delays whose times are swept by a slow and a fast
+     LFO 120 degrees apart. The LFO speeds are whole cycles per loop, so the sweep never jumps when the loop restarts. */
+  function solinaEnsemble(ctx, dest, L) {
+    const input = ctx.createGain(), dry = ctx.createGain(); dry.gain.value = 0.4; input.connect(dry).connect(dest);
+    for (let k = 0; k < 3; k++) {
+      const dl = ctx.createDelay(0.05); dl.delayTime.value = 0.0075;
+      const ph = k * 2 * Math.PI / 3;
+      lfo(ctx, dl.delayTime, { L, cycles: Math.max(1, Math.round(0.5 * L)), depth: 0.0022, phase: ph });
+      lfo(ctx, dl.delayTime, { L, cycles: Math.max(2, Math.round(5.2 * L)), depth: 0.0005, phase: ph * 1.7 });
+      const p = ctx.createStereoPanner(); p.pan.value = (k - 1) * 0.6; const w = ctx.createGain(); w.gain.value = 0.27;
+      input.connect(dl); dl.connect(p).connect(w).connect(dest);
+    }
+    return input;
+  }
+  function solinaNote(ctx, dest, { t, d, freq, gain, pan = 0 }) {
+    rec(ctx, t, d, f2p(freq));
+    const att = clamp(d * 0.35, 0.04, 0.22), rel = 0.45, end = t + d + rel;
+    gain *= 2.6; /* (the voice's level is set so that a held chord is as loud as the warm pad) */
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + att); g.gain.setValueAtTime(gain, Math.max(t + att, t + d)); g.gain.linearRampToValueAtTime(0, end);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = clamp(freq * 4.5, 1200, 5200); f.Q.value = 0.5;
+    const p = ctx.createStereoPanner(); p.pan.value = pan; f.connect(g).connect(p).connect(dest);
+    for (const [mul, lvl, cents] of [[1, 0.55, -6], [1, 0.55, 6], [2, 0.25, -4], [2, 0.25, 4]]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq * mul; o.detune.value = cents;
+      const og = ctx.createGain(); og.gain.value = lvl; o.connect(og).connect(f); o.start(t); o.stop(end + 0.05);
+    }
+  }
+
+  /* ---- FM and analog-style voices. Their patches were fitted to recordings in the user's own sample packs (a DX7 pack and a vintage-analog pack): a model of the synth was tuned until
+     its band-by-band spectrum over time matched the recording (tools/fit-patches.py). Nothing is copied from a recording or from a plugin's data; only the numbers of the fit are used. ---- */
+  /* FM: two operator pairs (carrier c, modulator m, as multiples of the note). Per pair: [c, m, index at the start, index it settles to, index decay (s), level, amplitude decay (s)] */
+  const FM_PATCHES = {
+    fmep:   { pairs: [[1, 1, 0.83, 0, 1.80, 0.44, 3.2], [1, 1, 0.73, 0.96, 0.56, 0.55, 0.9]], gain: 1.0, hold: true },  /* electric piano (a DX7 "Orange EP" fit) */
+    fmbell: { pairs: [[1, 0.5, 2.34, 4.15, 2.87, 0.02, 0.1], [2, 10, 0.03, 0, 0.40, 1.15, 0.53]], gain: 1.0 },          /* glassy keys (the "Raindrops" fit) */
+    fmkoto: { pairs: [[1, 1, 8.3, 0, 0.077, 0.75, 1.0], [2, 1, 0.13, 0.18, 4.7, 0.13, 0.18]], gain: 1.0 },              /* plucked string (the "Koto" fit) */
+    fmbass: { pairs: [[1, 1, 19.3, 1.55, 0.12, 0.056, 0.126], [1, 0.5, 5.6, 0.28, 0.063, 0.417, 0.255]], gain: 1.0 },          /* punchy FM bass (the "Metalizer" fit, a little longer) */
+  };
+  function fmNote(ctx, dest, { t, d, freq, gain, pan = 0, patch }) {
+    rec(ctx, t, d, f2p(freq));
+    const P = FM_PATCHES[patch], k = Math.pow(277 / freq, 0.3), rel = 0.25, out = ctx.createGain(); out.gain.value = gain * P.gain;
+    const pn = ctx.createStereoPanner(); pn.pan.value = pan; out.connect(pn).connect(dest);
+    let tail = d;
+    for (const [c, m, I0, Is, tI, L, ta0] of P.pairs) {
+      const ta = ta0 * k, idx = Math.pow(277 / freq, 0.2), end = t + d + rel + 0.05;
+      const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain(), ag = ctx.createGain();
+      car.frequency.value = freq * c; mod.frequency.value = freq * m;
+      const fm = freq * m; mg.gain.setValueAtTime(I0 * idx * fm, t); mg.gain.setTargetAtTime(Is * idx * fm, t, Math.max(tI * k, 0.01));
+      mod.connect(mg).connect(car.frequency);
+      ag.gain.setValueAtTime(0, t); ag.gain.linearRampToValueAtTime(L, t + 0.003); ag.gain.setTargetAtTime(0, t + 0.003, ta);
+      const v = L * Math.exp(-(d - 0.003) / ta); /* where the decay has got to when the key is let go */
+      ag.gain.cancelScheduledValues(t + d); ag.gain.setValueAtTime(v, t + d); ag.gain.linearRampToValueAtTime(0, t + d + rel);
+      car.connect(ag).connect(out); car.start(t); mod.start(t); car.stop(end); mod.stop(end);
+    }
+  }
+  /* Analog: two oscillators (saw or pulse, octave and detune), two 12 dB low-pass stages in a row (a 24 dB filter) whose cutoff sweeps down from `env` octaves above its resting value,
+     and an amplitude with attack, decay to a sustain level, and release. The cutoff is a multiple of the note, so the tone stays the same across the keyboard. */
+  const OD_PATCHES = {
+    odbass:  { oscs: [[1, 1.0, -6, 0, 0], [1, 0.9, 12, 1, 0.37]], fc: 0.7, env: 4.5, tf: 0.11, q: 1.6, att: 0, ta: 0.35, sus: 0.45, gain: 1.0 },       /* MS-20-style bass */
+    odlead:  { oscs: [[1, 0.6, -10, 0, 0], [1, 0.45, 9, 1, 0.5]], fc: 10, env: 0.6, tf: 0.5, q: 1.8, att: 0.01, ta: 0.4, sus: 0.8, gain: 0.9 },        /* mellow saw lead */
+    odpluck: { oscs: [[1, 1.0, 8, 1, 0.26], [2, 0.7, -8, 0, 0], [0.5, 0.5, 0, 0, 0]], fc: 2.6, env: 3.2, tf: 0.16, q: 1.4, att: 0, ta: 0.4, sus: 0, gain: 1.0 }, /* plucked, filter snaps shut */
+    odpad:   { oscs: [[1, 0.8, 15, 0, 0], [1, 0.8, -14, 0, 0], [0.5, 0.35, 0, 1, 0.39]], fc: 7, env: 0.7, tf: 0.9, q: 0.9, att: 0.9, ta: 1.6, sus: 0.6, gain: 2.4 }, /* slow analog pad */
+  };
+  const pulseWaves = new Map();
+  const pulseWave = (ctx, w) => { const key = ctx.constructor.name + Math.round(w * 100); if (!pulseWaves.has(key)) { const n = 64, re = new Float32Array(n), im = new Float32Array(n); for (let h = 1; h < n; h++) re[h] = (2 / (Math.PI * h)) * Math.sin(Math.PI * h * w); pulseWaves.set(key, ctx.createPeriodicWave(re, im)); } return pulseWaves.get(key); };
+  function odNote(ctx, dest, { t, d, freq, gain, pan = 0, patch }) {
+    rec(ctx, t, d, f2p(freq));
+    const P = OD_PATCHES[patch], rel = 0.22, end = t + d + rel + 0.05, fcB = clamp(freq * P.fc, 60, 14000);
+    const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(); f1.type = f2.type = 'lowpass'; f1.Q.value = 0.7; f2.Q.value = P.q;
+    for (const f of [f1, f2]) { f.frequency.setValueAtTime(clamp(fcB * Math.pow(2, P.env), 60, 18000), t); f.frequency.setTargetAtTime(fcB, t, P.tf); }
+    const amp = ctx.createGain(), pn = ctx.createStereoPanner(); pn.pan.value = pan;
+    const pk = gain * P.gain, sus = pk * P.sus, att = P.att;
+    if (att > 0.01) { amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(pk, t + att); } else amp.gain.setValueAtTime(pk, t);
+    amp.gain.setTargetAtTime(sus, t + att, P.ta);
+    const at = (Math.max(0, d - att)) / P.ta, v = sus + (pk - sus) * Math.exp(-at);
+    amp.gain.cancelScheduledValues(t + d); amp.gain.setValueAtTime(v, t + d); amp.gain.linearRampToValueAtTime(0, t + d + rel);
+    f1.connect(f2).connect(amp).connect(pn).connect(dest);
+    for (const [mul, lvl, cents, kind, w] of P.oscs) {
+      const o = ctx.createOscillator(); if (kind) o.setPeriodicWave(pulseWave(ctx, w)); else o.type = 'sawtooth';
+      o.frequency.value = freq * mul; o.detune.value = cents; const g = ctx.createGain(); g.gain.value = lvl * 0.5; o.connect(g).connect(f1); o.start(t); o.stop(end);
+    }
+  }
   function playEvents(ctx, dest, m, voice, evs, o = {}) {
     if (!evs.length) return;
     if (MONO_VOICES.has(voice)) {
@@ -845,8 +926,12 @@
       }
       return;
     }
+    const ens = voice === 'solina' ? solinaEnsemble(ctx, dest, m.L) : null;
     for (const e of evs) {
       const g = e.gain * (LEVEL[voice] ?? 1), pan = e.pan ?? 0, freq = mtof(e.n);
+      if (voice.startsWith('fm')) { fmNote(ctx, dest, { t: e.t, d: Math.max(e.d, 0.15), freq, gain: g, pan, patch: voice }); continue; }
+      if (voice.startsWith('od')) { odNote(ctx, dest, { t: e.t, d: Math.max(e.d, 0.15), freq, gain: g, pan, patch: voice }); continue; }
+      if (voice === 'solina') { solinaNote(ctx, ens, { t: e.t, d: Math.max(e.d, 0.2), freq, gain: g, pan: pan * 0.5 }); continue; }
       if (voice === 'bell') bell(ctx, dest, { t: e.t, freq, gain: g, decay: e.decay ? e.decay * 2.5 : clamp(e.d * 1.5, 1.6, 7), pan });
       else if (voice === 'pad') padVoice(ctx, dest, { t: e.t, dur: Math.max(e.d, 0.3), xf: clamp(e.d * 0.3, 0.08, e.sus ? 1.2 : 0.6), freq, detune: 8, gain: g, pan });
       else if (voice === 'sub') { if (e.sus) padVoice(ctx, dest, { t: e.t, dur: e.d, xf: 0.25, freq, types: ['sine', 'triangle'], detune: 2, gain: g, pan }); else pluck(ctx, dest, { t: e.t, freq, gain: g, decay: e.decay ?? clamp(e.d, 0.4, 3), type: 'sine', pan }); }
@@ -1083,25 +1168,36 @@
     };
     /* style 'blues': real two-bar blues licks transcribed from published books (public/blues-licks.json), played in F over the 12-bar form with the swing
        set by the transcriber's feel (off-beats at 70% of the beat; triplets are left alone). One lick per pair of bars; the lick is chosen to suit the chord. */
+    /* style 'blues': licks from the blues books, played over WHATEVER progression is loaded. Each lick is a shape (steps above its own key note); for every chord of the song it is
+       moved so that its key note lands on that chord's root, and the notes are bent to the chord's type: major chord 3rd/7th -> 3rd/6th, minor chord 3rd stays flat. A lick never runs past its chord. */
     const bluesLine = () => {
       const bank = window.ResonanceSynth && window.ResonanceSynth.blues; if (!bank) return null;
-      const SW = 0.70, out2 = []; let prev = null;
+      const SW = 0.70, out2 = []; let prev = null, pi = 0;
       const warp = (b, trip) => { const k = Math.floor(b + 1e-6), f = b - k; if (trip[k]) return b; return k + (f < 0.5 ? f * 2 * SW : SW + (f - 0.5) * 2 * (1 - SW)); };
-      let fpc = ((m.root + 3) % 12 + 12) % 12, base = fpc; while (base < 62) base += 12; while (base > 74) base -= 12; /* the key note F, near F4 */
-      const nb = Math.max(1, Math.round(m.L / m.bar));
-      for (let bi = 0; bi + 1 < nb; bi += 2) {
-        const sg = segs.find((s) => s.t0 <= bi * m.bar + 1e-6 && s.t0 + s.seg > bi * m.bar + 1e-6) || segs[0];
-        const rel = ((((sg.chord[0] + m.root) - fpc) % 12) + 12) % 12, fam = rel === 5 ? 'IV' : rel === 7 ? 'V' : 'I'; /* by the chord's root: F7 -> I, Bb7 -> IV, C7 -> V (C7 holds a Bb, so its notes can't tell it from Bb7) */
-        const ok = bank.filter((L) => (L.chord === 'any' || L.chord === fam || (L.chord === 'I' && fam === 'I')) && L !== prev);
-        const list = ok.length ? ok : bank; if (rnd() < 0.15) continue;
-        const L = list[Math.floor(rnd() * list.length)]; prev = L;
-        const trip = {}; L.notes.forEach((q) => { const f = q[0] - Math.floor(q[0] + 1e-6); if (Math.abs(f - 1 / 3) < 0.03 || Math.abs(f - 2 / 3) < 0.03) trip[Math.floor(q[0] + 1e-6)] = 1; });
-        const t0 = bi * m.bar;
-        L.notes.forEach((q, k) => {
-          const a0 = warp(q[0], trip), a1 = warp(q[0] + q[1], trip), grace = !q[3];
-          const dur = grace ? 0.1 * m.beat : Math.max(0.08 * m.beat, (a1 - a0) * m.beat * 0.92);
-          out2.push({ lv: 0, key: 0, first: k === 0 ? 0 : 1, strong: k === 0, final: k === L.notes.length - 1, tie: false, t: t0 + (grace ? a0 - 0.1 : a0) * m.beat, n: base + q[2], dur, gain: (grace ? 0.14 : 0.3) * gainMul, decay: Math.min(3, st.decay + dur), type: st.type, pan: (rnd() - 0.5) * 0.2, chord: sg.chord });
-        });
+      for (const sg of segs) {
+        const iv = new Set(sg.chord.map((n) => (((n - sg.chord[0]) % 12) + 12) % 12));
+        const fam = iv.has(3) ? 'min' : iv.has(4) && iv.has(10) ? 'dom' : 'maj';
+        const rootPc = (((sg.chord[0] + m.root) % 12) + 12) % 12, end = sg.t0 + sg.seg, nbars = Math.max(1, Math.round(sg.seg / m.bar));
+        for (let bi = 0; bi < nbars; bi += 2) {
+          const t0 = sg.t0 + bi * m.bar, tEnd = Math.min(end, t0 + 2 * m.bar);
+          const ok = bank.filter((L) => L !== prev && (L.chord === 'any' || L.chord === 'I' || fam === 'dom')); /* shapes written on the 4th or 5th chord (ref) only on dominant chords */
+          const list = ok.length ? ok : bank; if (rnd() < 0.15) continue;
+          const L = list[Math.floor(rnd() * list.length)]; prev = L; const late = pi++ % 2 === 1; /* every other lick belongs to the busier layers */
+          const ref = L.chord === 'IV' ? 5 : L.chord === 'V' ? 7 : 0; /* the lick's own chord root, in steps above its key note */
+          let base = (((rootPc - ref) % 12) + 12) % 12; while (base < 62) base += 12; while (base > 74) base -= 12;
+          const bend = (st) => (fam === 'maj' ? (st - ref === 3 ? st + 1 : st - ref === 10 ? st - 1 : st) : fam === 'min' ? (st - ref === 4 ? st - 1 : st) : st);
+          let top = 0; L.notes.forEach((q) => { top = Math.max(top, base + bend(q[2])); }); const drop = top > 80 ? 12 : 0; /* the high Kansas City licks come down an octave */
+          const trip = {}; L.notes.forEach((q) => { const f = q[0] - Math.floor(q[0] + 1e-6); if (Math.abs(f - 1 / 3) < 0.03 || Math.abs(f - 2 / 3) < 0.03) trip[Math.floor(q[0] + 1e-6)] = 1; });
+          const mine = L.notes.filter((q) => t0 + warp(q[0], trip) * m.beat < tEnd - 0.05);
+          mine.forEach((q, k) => {
+            const a0 = warp(q[0], trip), a1 = warp(q[0] + q[1], trip), grace = !q[3];
+            const tt = t0 + (grace ? a0 - 0.1 : a0) * m.beat, dur0 = grace ? 0.1 * m.beat : Math.max(0.08 * m.beat, (a1 - a0) * m.beat * 0.92), dur = Math.min(dur0, Math.max(0.08, tEnd - tt));
+            /* complexity layers: the skeleton of the lick (its first and last note, notes a beat or longer) is layer 0; the other notes on the beat are layer 1; the off-beat notes and graces layer 2.
+              The licks that are 'late' (every other one) start one layer higher, so a sparse setting plays half the licks, thinned out, and the dense setting plays all of them whole. */
+            const skel = k === 0 || k === mine.length - 1 || (q[1] >= 0.99 && q[3]), onb = Math.abs(q[0] - Math.round(q[0])) < 0.05 && q[3], lvl = skel ? 0 : onb ? 1 : 2, lvN = late ? Math.min(2, lvl + 1) : lvl;
+            out2.push({ lv: lvN, key: 0, first: k === 0 ? 0 : 1, strong: k === 0, final: k === mine.length - 1, tie: false, t: tt, n: base + bend(q[2]) - drop, dur, gain: (grace ? 0.14 : 0.3) * gainMul, decay: Math.min(3, st.decay + dur), type: st.type, pan: (rnd() - 0.5) * 0.2, chord: sg.chord });
+          });
+        }
       }
       return out2;
     };
@@ -1484,6 +1580,7 @@
     // ----- melody pack (I IV iii vi ii V I) -----
     mchords(ctx, out, verb, m) {
       const voice = voiceOf(m, 'pad', false); /* chords are polyphonic: a mono voice becomes a pad */
+      const held = voice === 'pad' || voice === 'solina' || voice === 'odpad'; /* these hold each chord for its whole length */
       const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = voice === 'pad' ? 1800 : 6000; f.Q.value = 0.9;
       if (voice === 'pad') lfo(ctx, f.frequency, { L: m.L, cycles: 2, depth: 600 });
       f.connect(out); f.connect(verb.in(0.8));
@@ -1498,7 +1595,7 @@
       m.forProg((chord, t, seg) => chord.slice(0, 4).forEach((n, i) => {
         const lv = [0, 1, 0, 2][i]; if (!m.want(lv)) return;
         const pan = (i - 1.5) * 0.35, base = { n: m.root + n, pan, lv, sus: true };
-        if (voice === 'pad') evs.push({ ...base, t, d: seg, gain: 0.05 / LEVEL.pad });
+        if (held) evs.push({ ...base, t, d: seg, gain: 0.05 / LEVEL[voice] });
         else for (let b = 0; b < Math.round(seg / m.bar); b++) evs.push({ ...base, t: t + b * m.bar, d: m.bar, gain: voice === 'bell' ? 0.09 / LEVEL.bell : 0.1, soft: b > 0 });
       }));
       if (voice === 'sample' && feel === 'keys') { /* played, not programmed: the chord is rolled upward a little, every key has its own touch, and the re-strike on later bars is lighter */
@@ -1747,7 +1844,12 @@
     return new Blob([ab], { type: 'audio/wav' });
   }
 
-  window.ResonanceSynth = { hasTiers, lastLongPlan: () => lastLongPlan, renderStem, toWav, chordTimeline, buildPlan, buildCustomPlan, slowHarmony, KEY_ROOTS, KEYS: ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] };
+  /* one note of a built-in voice, for tests and tools (tools/fit-patches.py compares it with a recording) */
+  async function renderNote(voice, midi, dur, sr = 22050, gain = 0.3) {
+    const ctx = new OfflineAudioContext(2, Math.ceil((dur + 1) * sr), sr), dest = ctx.createGain(); dest.connect(ctx.destination);
+    playEvents(ctx, dest, { L: dur + 1 }, voice, [{ t: 0, d: dur, n: midi, gain, sus: true }]); return ctx.startRendering();
+  }
+  window.ResonanceSynth = { renderNote, hasTiers, lastLongPlan: () => lastLongPlan, renderStem, toWav, chordTimeline, buildPlan, buildCustomPlan, slowHarmony, KEY_ROOTS, KEYS: ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] };
   /* Jazz licks for the 'licks' melody style (built by tools/weimar-licks.py); if the file is missing the style falls back to the generator. */
   try { fetch('/licks.json').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.licks) window.ResonanceSynth.licks = d.licks; }).catch(() => {}); } catch { /* no fetch */ }
   try { fetch('/blues-licks.json').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.licks) window.ResonanceSynth.blues = d.licks; }).catch(() => {}); } catch { /* no fetch */ }

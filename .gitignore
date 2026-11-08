@@ -11,3 +11,4 @@ soundkits/sf-*/
 .cloudflared/
 cert.pem
 *.pem
+soundkits/lib-*/
