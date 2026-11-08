@@ -308,6 +308,9 @@ function handle(req, res) {
         const r = Fingerprints.save(m); if (r.error) return fail(r);
         log(`fingerprint saved: "${r.manifest.name}" (${r.manifest.id})`); json(res, r.manifest);
       });
+    } else if (parts.length === 1 && req.method === 'DELETE') {
+      const r = Fingerprints.remove(parts[0]); if (r.error) return fail(r);
+      log(`fingerprint removed: "${parts[0]}"`); return json(res, { ok: true });
     } else if (parts.length === 1 && req.method === 'GET') {
       const m = Fingerprints.read(parts[0]); if (!m) return fail({ error: 'not found', status: 404 });
       return json(res, { ...m, audioState: Fingerprints.audioState(m) });

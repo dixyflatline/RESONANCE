@@ -1641,13 +1641,20 @@
     const body = $('#fpBody'); let list = [];
     try { list = (await fpFetchJson('/api/fingerprints')).fingerprints; } catch (e) { body.innerHTML = `<p class="muted">Could not read the fingerprints: ${esc(e.message)}</p>`; return; }
     const a = fp.active;
-    const row = (f) => `<div class="fprow"><div><b>${esc(f.name)}</b>${f.mood ? ` <span class="muted">· ${esc(f.mood)}</span>` : ''}${f.parent ? ` <span class="muted">· from ${esc(f.parent)}</span>` : ''}<div class="muted">${f.stems} stems · audio ${f.audio === 'ok' ? 'on disk' : f.audio === 'partial' ? '<b>partly missing</b> (will rebuild)' : '<b>missing</b> (will rebuild)'}</div></div><button data-load="${esc(f.id)}">Load</button></div>`;
+    const row = (f) => `<div class="fprow"><div><b>${esc(f.name)}</b>${f.mood ? ` <span class="muted">· ${esc(f.mood)}</span>` : ''}${f.parent ? ` <span class="muted">· from ${esc(f.parent)}</span>` : ''}<div class="muted">${f.stems} stems · audio ${f.audio === 'ok' ? 'on disk' : f.audio === 'partial' ? '<b>partly missing</b> (will rebuild)' : '<b>missing</b> (will rebuild)'}</div></div><span class="fpbtns"><button data-load="${esc(f.id)}">Load</button> <button data-del="${esc(f.id)}" data-name="${esc(f.name)}" title="Remove this fingerprint and its audio">Remove</button></span></div>`;
     body.innerHTML = `<div class="fpsave"><h3>Save what is live</h3><div class="fpform"><input id="fpName" placeholder="Name, e.g. Peace desert" value="${a ? esc(a.name) : ''}"><input id="fpMood" placeholder="Mood (optional)" value="${a ? esc(a.mood || '') : ''}"></div>
       <div class="fpform"><button id="fpSaveBtn">Save as new fingerprint</button>${a && fp.status && fp.status.kind !== 'proven' ? `<button id="fpReproveBtn" title="Replace the audio of ${esc(a.name)} with what is live now (after you listened)">Accept as proven audio</button>` : ''}</div>
       <p class="muted">${a ? `Loaded: <b>${esc(a.name)}</b>. Saving makes a new fingerprint that remembers it as its parent; the loaded one never changes.` : 'Stems are frozen as lossless FLAC next to the recipe, so loading renders nothing.'}</p></div>
       <h3>Saved fingerprints</h3>${list.length ? list.map(row).join('') : '<p class="muted">None yet.</p>'}`;
     $('#fpSaveBtn').onclick = async () => { const n = $('#fpName').value.trim(); if (!n) { $('#fpName').focus(); return; } $('#fpSaveBtn').disabled = true; try { await fpSave({ name: n, mood: $('#fpMood').value.trim(), asNew: true }); } catch (e) { toast('fp', 'err', `Could not save: ${e.message}`); } fpSheet(); };
     const rp = $('#fpReproveBtn'); if (rp) rp.onclick = async () => { rp.disabled = true; try { await fpSave({ name: a.name, mood: a.mood, reprove: true }); } catch (e) { toast('fp', 'err', `Could not accept: ${e.message}`); } fpSheet(); };
+    for (const b of body.querySelectorAll('[data-del]')) b.onclick = async () => {
+      if (!confirm(`Remove the fingerprint "${b.dataset.name}"?\n\nIts recipe and its saved audio are deleted. A recipe that was committed to git can be brought back with git; the audio can not.`)) return;
+      b.disabled = true;
+      try { await fpFetchJson(`/api/fingerprints/${b.dataset.del}`, { method: 'DELETE' }); if (fp.active && fp.active.id === b.dataset.del) { fp.active = null; fp.status = null; fp.cache = new Map(); fpBar(); } toast('fp', 'ok', `✓ Removed ${b.dataset.name}`); }
+      catch (err) { toast('fp', 'err', `Could not remove: ${err.message}`); }
+      fpSheet();
+    };
     for (const b of body.querySelectorAll('[data-load]')) b.onclick = async () => { b.disabled = true; $('#fps').hidden = true; try { await fpLoad(b.dataset.load); } catch (e) { toast('fp', 'err', `Could not load: ${e.message}`, 12000); } };
   }
   window.__fp = { sig: fpSigsOf, sigClose: fpSigClose, fp, save: fpSave, load: fpLoad, renderKeyOf, sha256hex, encode: fpEncode, async renderOne(name) { const def = cfg.stems.find((d) => d.name === name); const saved = fp.cache; fp.cache = new Map(); try { return (await loadAll(cfg.tempo, [def]))[0][1]; } finally { fp.cache = saved; } } };
