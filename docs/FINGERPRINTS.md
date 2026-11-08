@@ -2,9 +2,11 @@
 
 Status: design, agreed in conversation, not built yet. Branch: `V2`.
 
+Decided: the interface says **fingerprint** everywhere. The word **song** is kept free for a later layer (song structure), which will be designed after this one. The audio lives inside the repo folder, git-ignored.
+
 ## The idea
 
-A **fingerprint** is a saved, proven performance of one song: the exact sounds, templates, key, tempo, seed and settings, plus the rendered audio. Load it and it plays exactly as it did when you proved it, with no re-render and no re-testing of kits or instruments. Over time the fingerprints become a collection of songs in different moods, arranged into set lists.
+A **fingerprint** is a saved, proven performance state: the exact sounds, templates, key, tempo, seed and settings, plus the rendered audio. Load it and it plays exactly as it did when you proved it, with no re-render and no re-testing of kits or instruments. Over time the fingerprints become a collection in different moods, arranged into set lists (and later into songs, once the song structure is designed).
 
 Why: loading a kit today re-renders every Melodic and Rhythmic stem from scratch (about 20 offline renders per kit, nothing kept), which is slow, and a performer wants the same proven sound every time.
 
@@ -14,8 +16,8 @@ It extends what exists. Today `Kit -> Template -> Favorite` (see `lib/kits.js`):
 
 | Part | Contents | Where | In git? |
 | --- | --- | --- | --- |
-| Manifest | the recipe (text), checksums of the audio, name, mood tags, parent, the synth version it was proven with | `songs/<id>.json` | yes, a few KB each |
-| Audio | every rendered stem layer, lossless, plus the piano-roll notes | `songs/audio/<id>/` | no (git-ignored; back it up, for example to Dropbox) |
+| Manifest | the recipe (text), checksums of the audio, name, mood tags, parent, the synth version it was proven with | `fingerprints/<id>.json` | yes, a few KB each |
+| Audio | every rendered stem layer, lossless, plus the piano-roll notes | `fingerprints/audio/<id>/` | no (git-ignored; back it up, for example to Dropbox) |
 
 A manifest never contains audio, so a repo backup stays tiny and the text alone can rebuild a fingerprint.
 
@@ -55,23 +57,23 @@ Saved fingerprints are immutable. "Save as new" writes a new file with `parent` 
 
 ## Set lists and checks
 
-- A set list is an ordered list of fingerprints (`songs/sets/<name>.json`). The next song is preloaded into memory while the current one plays.
-- `npm run check-songs` loads a set list, verifies checksums, decodes everything and reports each song as proven, rebuilt or missing. Run it at soundcheck. It needs no internet.
+- A set list is an ordered list of fingerprints (`fingerprints/sets/<name>.json`). The next fingerprint is preloaded into memory while the current one plays.
+- `npm run check-fingerprints` loads a set list, verifies checksums, decodes everything and reports each fingerprint as proven, rebuilt or missing. Run it at soundcheck. It needs no internet.
 
 ## Sizes
 
-About 7 MB per stem layer as 16-bit WAV, 21 layers per kit, so about 150 MB per fingerprint uncompressed and roughly 60 to 80 MB as FLAC. A 20-song set is about 1.5 GB. FLAC rather than MP3 or Opus, because lossy codecs break the sample-exact seam where each loop wraps.
+About 7 MB per stem layer as 16-bit WAV, 21 layers per kit, so about 150 MB per fingerprint uncompressed and roughly 60 to 80 MB as FLAC. A set of 20 fingerprints is about 1.5 GB. FLAC rather than MP3 or Opus, because lossy codecs break the sample-exact seam where each loop wraps.
 
 ## Open questions and risks
 
+Resolved: naming (fingerprint) and where the audio lives (in the repo, git-ignored).
+
 - **Encoding FLAC.** Browsers cannot encode FLAC natively. Options: the engine page sends 16-bit WAV to the server, which compresses it with `flac` or `ffmpeg` if installed (otherwise keeps WAV); or a small JavaScript FLAC encoder in the page. Decide after checking what is installed on the performance laptop.
-- **Naming.** "Song" in the interface and "fingerprint" as the technical word, or fingerprint everywhere. To confirm.
-- **Where the audio lives.** Inside the repo folder (git-ignored) is simplest; a path outside the repo (for example in Dropbox) avoids a second backup step. To confirm.
-- **Public mode.** Saved songs and audio are operator-only, like the sound kits: they are never served to the audience.
+- **Public mode.** Saved fingerprints and their audio are operator-only, like the sound kits: they are never served to the audience.
 - **Firefox.** The render and checksum behavior should be checked in Firefox, the default performance browser.
 
 ## Build order
 
 1. Save and load a fingerprint: manifest, frozen audio, checksums, rebuild from the recipe.
-2. Set lists, preloading and `npm run check-songs`.
+2. Set lists, preloading and `npm run check-fingerprints`.
 3. Going live after the base layer, for faster improvisation.

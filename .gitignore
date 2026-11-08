@@ -12,3 +12,5 @@ soundkits/sf-*/
 cert.pem
 *.pem
 soundkits/lib-*/
+# fingerprint audio (the manifests in fingerprints/*.json are committed; see docs/FINGERPRINTS.md)
+fingerprints/audio/
