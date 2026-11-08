@@ -1,0 +1,10 @@
+# Deploys tools/tunnel/offline-redirect.worker.js to Cloudflare:  npm run deploy-offline
+# (first time only: npx wrangler login). Setup steps: docs/CLOUDFLARE-SETUP.md, Part 6.
+name = "resonance-offline"
+main = "offline-redirect.worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[[routes]]
+pattern = "play.01melody.com/*"
+zone_name = "01melody.com"
