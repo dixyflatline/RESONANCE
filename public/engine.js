@@ -1668,13 +1668,15 @@
     const want = new Set(names || []);
     for (const [id, st] of stems) if (want.has(st.def.name) && !desired.has(id)) { send({ type: 'set', stem: id, on: true }); }
   }
+  const ceilByName = () => { const o = {}; for (const [id, v] of Object.entries(ceil)) { const st = stems.get(Number(id)); if (st && v < 0.995) o[st.def.name] = +v.toFixed(3); } return o; }; /* the mixer's ceilings, by instrument name (they survive a kit change) */
+  function applyCeil(byName) { for (const k of Object.keys(ceil)) delete ceil[k]; for (const [id, st] of stems) { const v = byName && byName[st.def.name]; if (typeof v === 'number') ceil[id] = Math.max(0, Math.min(1, v)); applyXY(id); } }
   async function fpRecipe() {
     const kd = await fpFetchJson('/api/kits'), pk = (kd.current && kd.current.picks) || {};
     const varSeeds = {}; for (const [id, v] of varSeed) varSeeds[id] = v;
     const xy = {}; for (const [id, p] of Object.entries(keptXY)) xy[id] = { x: p.x, y: p.y, v: p.v };
     return { base: kd.base, picks: { kit: pk.kit && pk.kit !== 'mix' ? pk.kit : null, mix: pk.mix || null, melodic: pk.melodic || null, rhythmic: pk.rhythmic || null },
       tempo: cfg.tempo, tempoOverride, beatsPerBar: cfg.beatsPerBar, timeSel: { ...timeSel }, key, seed, varSeeds, lush: { ...lush }, custom: custom || null, xmlName: typeof xmlName === 'string' ? xmlName : null,
-      micro: slotList().length ? microNow() : null, xy, active: activeNames(), sampleRate: ctx.sampleRate };
+      micro: slotList().length ? microNow() : null, xy, active: activeNames(), ceil: ceilByName(), sampleRate: ctx.sampleRate };
   }
   /* Freeze what is live: encode every generated stem (and its layers) as FLAC, hash the bytes, upload, then save the manifest. */
   async function fpSave({ name, mood, asNew, reprove }) {
@@ -1791,6 +1793,7 @@
       }
       if (want2.length) { progressHook = (d, n) => toast('fp', 'work', `Loading ${m.name}: ${d}/${n}`); try { setBuffers(await loadAll(cfg.tempo, want2)); } finally { progressHook = null; } }
       /* 5. pads and effect boxes */
+      applyCeil(r.ceil); /* the mixer posture: the loudest the audience can make each instrument */
       for (const [sid, p] of Object.entries(r.xy || {})) if (stems.has(sid)) { xyState[sid] = { x: p.x, y: p.y, v: p.v }; keptXY[sid] = { x: p.x, y: p.y, v: p.v }; applyXY(sid); send({ type: 'xy', stem: sid, x: p.x, y: p.y, v: p.v }); }
       if (r.micro) applyKitMicro(r.micro);
       stale = false; t0 = opts && opts.carry ? opts.t0 : ctx.currentTime + 0.1; lastBeat = -1; if (runStart !== null) runStart = null;
