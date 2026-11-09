@@ -57,6 +57,7 @@
   @keyframes roomPulse { 0%, 80%, 100% { opacity:.2; transform:scale(.7); } 40% { opacity:1; transform:scale(1); } }
   #room .by { font-size:clamp(14px, 4vw, 18px); letter-spacing:.32em; color:var(--muted); }
   footer { text-align:center; color:var(--muted); font-size:11px; line-height:1.35; }
+@keyframes findflash { 0%,100% { opacity:0 } 50% { opacity:.95 } }
 </style>
 </head>
 <body>
@@ -176,6 +177,7 @@ window.addEventListener('error', function (e) {
         cfg = m; $('#packname').textContent = m.pack ? m.pack.name : ''; build();
       }
       else if (m.type === 'you') { const me = $('#me'); me.innerHTML = `<i style="background:${/^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#fff'}"></i>${String(m.name).replace(/[<>&]/g, '')}${m.table ? ` <small>· table ${Number(m.table)}</small>` : ''}`; me.hidden = false; }
+      else if (m.type === 'find') { if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 300]); const f = document.createElement('div'); f.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;opacity:.95;pointer-events:none;animation:findflash 1s ease-in-out 3 forwards'; document.body.appendChild(f); setTimeout(() => f.remove(), 3100); }
       else if (m.type === 'denied') { toast(m.reason); syncSheet(); }
       else if (m.type === 'state') {
         state = m; render(); status();

@@ -59,6 +59,9 @@
   #updateBar[hidden] { display:none; }
   #packs, #kits { position:fixed; inset:0; z-index:900; background:rgba(6,8,14,.86); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:20px; }
   #packs[hidden], #kits[hidden] { display:none; }
+  #people { position:fixed; inset:0; z-index:900; background:rgba(6,8,14,.86); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:20px; } #people[hidden] { display:none; }
+  #people .sheet { width:min(980px,100%); } #pplSum { display:flex; gap:10px; padding:12px 18px 4px; } #pplSum div { flex:1; background:#0f1322; border:1px solid var(--line); border-radius:10px; padding:8px 12px; } #pplSum b { display:block; font-size:24px; } #pplSum span { font-size:11px; color:var(--muted); }
+  #pplRows { padding:8px 18px 14px; overflow:auto; display:flex; flex-direction:column; gap:6px; } .prow { display:flex; align-items:center; gap:12px; padding:7px 10px; border:1px solid var(--line); border-left:4px solid var(--c,#888); border-radius:8px; background:#0f1322; } .prow .pn { flex:0 0 210px; font-weight:700; color:var(--c,#fff); } .prow .pn small { display:block; font-weight:400; font-size:10px; color:var(--muted); } .prow .pt { flex:0 0 90px; display:flex; align-items:center; gap:6px; font-size:12px; } .prow .pt i { width:10px; height:10px; border-radius:3px; display:inline-block; } .prow .ph { flex:1; font-size:12px; color:#c4cae8; } .prow .pb { flex:0 0 120px; display:flex; align-items:center; gap:6px; font-size:11px; color:#c4cae8; } .prow .pb em { flex:1; height:8px; border-radius:4px; background:#0b0e1c; border:1px solid var(--line); overflow:hidden; display:block; } .prow .pb em u { display:block; height:100%; background:var(--c,#888); } .prow button { padding:4px 12px; border-radius:8px; border:1px solid var(--c,#888); background:transparent; color:var(--c,#fff); font-weight:700; font-size:12px; }
   .sheet { width:min(760px,100%); max-height:100%; background:#11152a; border:1px solid var(--line); border-radius:18px; display:flex; flex-direction:column; overflow:hidden; }
   .sheet > header { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line); }
   .sheet > header h2 { margin:0; font-size:17px; } .sheet > header small { display:block; color:var(--muted); font-weight:400; font-size:12px; }
@@ -188,7 +191,7 @@
 <div id="toasts" aria-live="polite"></div>
 <div id="srvBanner" hidden role="alert"></div>
 <aside>
-  <div class="row"><h1>RESONANCE<small>Dantian 丹田 · audio engine, plays on this machine</small></h1><span style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none"><span id="onAirPill" class="pill onair" hidden title="The audio engine is live"><i></i><span>● ON AIR</span></span><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button></span><button id="menuBtn" aria-label="Menu" title="Packs, join QR, server">☰</button></div>
+  <div class="row"><h1>RESONANCE<small>Dantian 丹田 · audio engine, plays on this machine</small></h1><span style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none"><span id="onAirPill" class="pill onair" hidden title="The audio engine is live"><i></i><span>● ON AIR</span></span><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button></span><button id="peopleBtn" class="pill" type="button" title="Who is in the room, where they sit, what they are playing">People</button><button id="menuBtn" aria-label="Menu" title="Packs, join QR, server">☰</button></div>
   <div id="alert" hidden></div>
   <div id="updateBar" hidden><span>The app was updated on the server.</span><button id="reloadBtn">Reload page</button></div>
 
@@ -294,6 +297,13 @@
     <div id="progress"></div>
   </div>
 </main>
+<div id="people" hidden>
+  <div class="sheet" role="dialog" aria-label="People">
+    <header><h2>People<small>Everyone in the room right now. Find flashes and buzzes that phone so you can spot who it is.</small></h2><button id="pplClose" type="button">Close</button></header>
+    <div id="pplSum"></div>
+    <div id="pplRows"></div>
+  </div>
+</div>
 <div id="kits" hidden>
   <div class="sheet" role="dialog" aria-label="Kit, templates and favorites">
     <header>

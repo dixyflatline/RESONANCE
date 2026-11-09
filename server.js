@@ -452,6 +452,18 @@ function act(source, sender, kind, extra) {
 function send(ws, msg) { if (ws.readyState === 1) ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); }
 function broadcast(msg) { const s = JSON.stringify(msg); for (const ws of wss.clients) send(ws, s); }
 function broadcastState() { broadcast(snapshot()); }
+function peopleList() { /* the room for the People view: who, where, what they hold, how busy */
+  const now = Date.now(), out = [];
+  for (const ws of wss.clients) {
+    if (ws.role !== 'client' || ws.readyState !== 1 || !ws.label) continue;
+    ws.joined = ws.joined || now; ws.acts = (ws.acts || []).filter((t) => now - t < 180000);
+    const holds = [...padLocks].filter(([id, L]) => L.cid === ws.cid && padHolder(id)).map(([id]) => Number(id));
+    out.push({ cid: ws.cid, name: ws.label, sim: !!ws.simName, color: ws.color || null, table: ws.ident ? ws.ident.table : null, joined: ws.joined, last: ws.lastAct || 0, stem: ws.lastStem, busy: ws.acts.filter((t) => now - t < 60000).length, holds });
+  }
+  return out;
+}
+function sendPeople(ws) { send(ws, { type: 'people', t: Date.now(), list: peopleList() }); }
+setInterval(() => { for (const ws of wss.clients) if (ws.role === 'engine' && ws.watchPeople) sendPeople(ws); }, 2000).unref();
 let lastLocksSig = ''; /* pad locks start with high-rate xy (no state push) and end by timeout: tell the engine page when who-holds-what changes */
 setInterval(() => { const sig = JSON.stringify([...padLocks].filter(([id]) => padHolder(id)).map(([id, L]) => [id, L.name])); if (sig !== lastLocksSig) { lastLocksSig = sig; broadcastState(); } }, 500).unref();
 
@@ -722,9 +734,12 @@ function onMessage(ws, data) {
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
     if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return; // null, numbers, strings and lists are not messages
+    if (ws.role === 'client' && (msg.type === 'toggle' || msg.type === 'xy')) { const n = Date.now(); (ws.acts = ws.acts || []).push(n); if (ws.acts.length > 400) ws.acts.splice(0, ws.acts.length - 400); ws.lastAct = n; ws.lastStem = Number(msg.stem); }
     if (ws.role === 'listener') { if (msg.type === 'time') send(ws, { type: 'time', c: msg.c, s: Date.now() }); return; } // the listening page: clock sync only
     if (ws.role === 'engine') {
       if (msg.type === 'claim') { claimEngine(ws); return; } // Start was pressed on this page
+      if (msg.type === 'watchPeople') { ws.watchPeople = !!msg.on; if (ws.watchPeople) sendPeople(ws); return; } // the People view is open
+      if (msg.type === 'find') { for (const c of wss.clients) if (c.role === 'client' && c.cid === msg.cid) send(c, { type: 'find' }); return; } // flash and buzz that phone
       if (ws !== engineSocket && (msg.type === 'playing' || msg.type === 'tick' || msg.type === 'reseed')) return; // a standby page is not the engine
       if (msg.type === 'playing') { state.playing = new Set(msg.playing.map(Number)); broadcastState(); checkKit(); }
       else if (msg.type === 'tick') broadcast(msg); // beat clock for client UIs

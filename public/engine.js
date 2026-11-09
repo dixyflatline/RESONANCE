@@ -64,6 +64,7 @@
       const msg = JSON.parse(e.data);
       if (msg.type === 'config') onConfig(msg);
       else if (msg.type === 'state') onState(msg);
+      else if (msg.type === 'people') { pplList = msg.list || []; if (!$('#people').hidden) renderPeople(); }
       else if (msg.type === 'xy') onXY(msg.stem, msg);
       else if (msg.type === 'restarting') { if (srvState !== 'restarting') watchRestart(srvStarted); }
       else if (msg.type === 'replaced') { ws.onclose = null; alertBanner('Another engine tab took over. This tab is now idle.'); stopAllNow(); }
@@ -240,6 +241,24 @@
       tag.textContent = L.name; tag.style.setProperty('--h', L.color || '#fff');
     });
   }
+  /* People view: the room, live. The server sends the list every 2 s while it is open. */
+  const TABLE_COL = { 1: '#e0655a', 2: '#e8a33d', 3: '#5fd39a', 4: '#7aa2ff', 5: '#b48cff' };
+  let pplList = [];
+  function renderPeople() {
+    const now = Date.now(), esc = (x) => String(x).replace(/[<>&"]/g, ''), stemName = (id) => { const d = cfg && cfg.stems && cfg.stems.find((x) => x.id === Number(id)); return d ? d.name : ''; };
+    const rows = [...pplList].sort((a, b) => b.busy - a.busy || a.name.localeCompare(b.name));
+    const active = rows.filter((p) => now - p.last < 30000).length, tables = new Set(rows.map((p) => p.table).filter((t) => t != null)).size, holding = rows.filter((p) => p.holds && p.holds.length).length;
+    $('#pplSum').innerHTML = [['In the room', rows.length], ['Active in 30 s', active], ['Holding a pad', holding], ['Tables seated', tables]].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('');
+    $('#pplRows').innerHTML = rows.length ? rows.map((p) => {
+      const col = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#888', tc = TABLE_COL[p.table] || '#555', ago = p.last ? Math.round((now - p.last) / 1000) : null;
+      return `<div class="prow" style="--c:${col}"><span class="pn">${esc(p.name)}<small>joined ${Math.max(0, Math.round((now - p.joined) / 60000))} min ago</small></span><span class="pt">${p.table != null ? `<i style="background:${tc}"></i>Table ${p.table}` : '<span style="color:var(--muted)">no table</span>'}</span><span class="ph">${p.holds && p.holds.length ? 'Playing: ' + p.holds.map(stemName).map(esc).join(', ') : ago != null ? `Last: ${esc(stemName(p.stem) || 'a pad')}, ${ago < 90 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago` : 'Listening'}</span><span class="pb"><em><u style="width:${Math.min(100, p.busy * 4)}%"></u></em>${p.busy}/min</span>${p.sim ? '<span style="width:56px"></span>' : `<button type="button" data-find="${esc(p.cid)}">Find</button>`}</div>`;
+    }).join('') : '<div style="color:var(--muted);padding:14px">Nobody has joined yet.</div>';
+  }
+  const openPeople = () => { $('#people').hidden = false; send({ type: 'watchPeople', on: true }); renderPeople(); };
+  const closePeople = () => { $('#people').hidden = true; send({ type: 'watchPeople', on: false }); };
+  $('#peopleBtn').addEventListener('click', openPeople); $('#pplClose').addEventListener('click', closePeople);
+  $('#people').addEventListener('pointerdown', (e) => { if (e.target === $('#people')) closePeople(); });
+  $('#pplRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-find]'); if (b) { send({ type: 'find', cid: b.dataset.find }); b.textContent = 'Sent'; setTimeout(() => { b.textContent = 'Find'; }, 1500); } });
   function onState(s) {
     showHolders(s.locks);
     if (typeof s.gate === 'boolean') { gateOpen = s.gate; showGate(s.clients); }
