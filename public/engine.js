@@ -1106,6 +1106,13 @@
     if (mode === 'off' && on && !songOn) label = 'Armed: starts with the song';
     return { notes: r.notes, beats: r.beats, pos, bpb: cfg.beatsPerBar || 4, color: st.def.color || '#8fb8ff', mode, start, label, gains: st.def.complexity ? [1, ResonanceXY.layerGain(xy.x, 0), ResonanceXY.layerGain(xy.x, 1)] : [1, 0, 0] };
   }
+  setInterval(() => { /* the little piano rolls in the instrument cards */
+    if (document.body.dataset.tab !== 'perform' || !window.ResonanceRoll) return;
+    document.querySelectorAll('.xy-roll-mini').forEach((cv) => {
+      const row = cv.closest('.stemrow'), v = row && rollViewFor(Number(row.dataset.id));
+      if (v) ResonanceRoll.draw(cv, v); else if (cv.width) cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+    });
+  }, 80);
   async function varyStem(id, btn) { /* "New variation" on one instrument: only its stem is rendered again, with a seed of its own, and swapped in on the next bar */
     const def = cfg.stems.find((d) => d.id === id); if (!def || def.file) return;
     const had = varSeed.has(id), prev = varSeed.get(id);
@@ -1214,6 +1221,7 @@
       const id = Number(row.dataset.id), def = cfg.stems.find((s) => s.id === id);
       const mini = ResonanceXY.miniButton(xyState[id], !!def.complexity);
       mini.addEventListener('click', () => sheet.open(def, xyState[id] || ResonanceXY.XY_DEFAULT, desired.has(id)));
+      if (def.group === 'melodic' || def.group === 'rhythmic') { const cv = document.createElement('canvas'); cv.className = 'xy-roll-mini'; mini.insertBefore(cv, mini.firstChild); } /* the card's window: the piano roll, with the pad's dot on top */
       row.appendChild(mini);
       if (!def.finale) { /* A / B: send this instrument into effect box A (arps, plucks) and/or B (long tones); click again to take it out */
         const wrap = document.createElement('span'); wrap.className = 'fxbtns';
