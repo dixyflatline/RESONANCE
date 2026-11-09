@@ -64,6 +64,7 @@
       const msg = JSON.parse(e.data);
       if (msg.type === 'config') onConfig(msg);
       else if (msg.type === 'state') onState(msg);
+      else if (msg.type === 'history') { histData = msg; renderHistory(); }
       else if (msg.type === 'people') { pplList = msg.list || []; if (!$('#people').hidden) renderPeople(); }
       else if (msg.type === 'xy') onXY(msg.stem, msg);
       else if (msg.type === 'restarting') { if (srvState !== 'restarting') watchRestart(srvStarted); }
@@ -255,7 +256,31 @@
       return `<div class="prow" style="--c:${col}"><span class="pn">${esc(p.name)}<small>joined ${Math.max(0, Math.round((now - p.joined) / 60000))} min ago</small></span><span class="pt">${p.table != null ? `<i style="background:${tc}"></i>Table ${p.table}` : '<span style="color:var(--muted)">no table</span>'}</span><span class="ph">${p.holds && p.holds.length ? 'Playing: ' + p.holds.map(stemName).map(esc).join(', ') : ago != null ? `Last: ${esc(stemName(p.stem) || 'a pad')}, ${ago < 90 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago` : 'Listening'}</span><span class="pb"><em><u style="width:${Math.min(100, p.busy * 4)}%"></u></em>${p.busy}/min</span>${p.sim ? '<span style="width:56px"></span>' : `<button type="button" data-find="${esc(p.cid)}">Find</button>`}</div>`;
     }).join('') : '<div style="color:var(--muted);padding:14px">Nobody has joined yet.</div>';
   }
-  const openPeople = () => { $('#people').hidden = false; send({ type: 'watchPeople', on: true }); renderPeople(); };
+  /* People history: the evening so far (people in the room and actions per minute, every 10 s), who played what, and earlier shows to compare with. */
+  let histData = null;
+  function renderHistory() {
+    const d = histData, box = $('#pplHist'); if (!d || !box) return;
+    const esc = (x) => String(x).replace(/[<>&"]/g, ''), stemName = (id) => { const x = cfg && cfg.stems && cfg.stems.find((y) => y.id === Number(id)); return x ? x.name : 'Pad ' + id; };
+    const S = d.samples || [], fmtD = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    let html = '<h3>Tonight' + (S.length ? `<small>since ${new Date(d.start).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}, ${Math.max(1, Math.round((S[S.length - 1].t - d.start) / 60000))} min</small>` : '') + '</h3>';
+    if (S.length < 2) html += '<div style="color:var(--muted);font-size:12px">The timeline starts filling in once people are in the room (one point every 10 seconds).</div>';
+    else {
+      const W = 1000, H = 130, t0 = S[0].t, t1 = S[S.length - 1].t, dt = Math.max(1, t1 - t0), maxB = Math.max(10, ...S.map((x) => x.b)), maxN = Math.max(5, ...S.map((x) => x.n));
+      const X = (t) => 8 + (W - 16) * (t - t0) / dt, yb = (v) => H - 14 - (H - 28) * v / maxB, yn = (v) => H - 14 - (H - 28) * v / maxN;
+      const area = `M${X(t0)},${H - 14} ` + S.map((x) => `L${X(x.t).toFixed(1)},${yb(x.b).toFixed(1)}`).join(' ') + ` L${X(t1)},${H - 14} Z`, line = S.map((x, i) => `${i ? 'L' : 'M'}${X(x.t).toFixed(1)},${yn(x.n).toFixed(1)}`).join(' ');
+      html += `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${area}" fill="#7aa2ff" fill-opacity=".3" stroke="#7aa2ff" stroke-width="1.5" vector-effect="non-scaling-stroke"/><path d="${line}" fill="none" stroke="#e8a33d" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+      html += `<div class="hl"><span><i style="background:#7aa2ff"></i>Actions per minute (peak ${maxB === 10 && Math.max(...S.map((x) => x.b)) < 10 ? Math.max(...S.map((x) => x.b)) : maxB})</span><span><i style="background:#e8a33d"></i>People in the room (peak ${Math.max(...S.map((x) => x.n))})</span></div>`;
+      const use = {}; for (const x of S) for (const [id, c] of Object.entries(x.inst || {})) use[id] = (use[id] || 0) + c * 10;
+      const top = Object.entries(use).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      html += '<h3>Who played what<small>time a pad was held by someone</small></h3>' + (top.length ? top.map(([id, sec]) => `<div class="ib"><span>${esc(stemName(id))}</span><em><u style="width:${Math.round(100 * sec / top[0][1])}%"></u></em><b>${sec >= 90 ? Math.round(sec / 60) + ' min' : sec + ' s'}</b></div>`).join('') : '<div style="color:var(--muted);font-size:12px">Nobody has held a pad yet.</div>');
+    }
+    const tn = S.length ? { start: d.start, minutes: Math.max(1, Math.round((S[S.length - 1].t - d.start) / 60000)), peak: Math.max(...S.map((x) => x.n)), avgBusy: Math.round(S.reduce((a, x) => a + x.b, 0) / S.length), peakBusy: Math.max(...S.map((x) => x.b)) } : null;
+    const rows = [tn && { ...tn, now: true }, ...(d.past || [])].filter(Boolean);
+    html += '<h3>Tonight against earlier shows</h3>' + (rows.length > (tn ? 1 : 0) || tn ? `<table><tr><th>Show</th><th>Length</th><th>Most people</th><th>Average actions/min</th><th>Peak actions/min</th></tr>${rows.map((r) => `<tr${r.now ? ' class="tn"' : ''}><td>${r.now ? 'Tonight' : fmtD(r.start)}</td><td>${r.minutes} min</td><td>${r.peak}</td><td>${r.avgBusy}</td><td>${r.peakBusy}</td></tr>`).join('')}</table>` : '<div style="color:var(--muted);font-size:12px">No earlier shows are saved yet. Each evening is kept in the history folder.</div>');
+    box.innerHTML = html;
+  }
+  setInterval(() => { if (!$('#people').hidden) send({ type: 'history' }); }, 10000);
+  const openPeople = () => { $('#people').hidden = false; send({ type: 'watchPeople', on: true }); send({ type: 'history' }); renderPeople(); renderHistory(); };
   const closePeople = () => { if ($('#people').hidden) return; $('#people').hidden = true; send({ type: 'watchPeople', on: false }); };
   $('#peopleBtn').addEventListener('click', openPeople); $('#pplClose').addEventListener('click', closePeople);
   $('#pplRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-find]'); if (b) { send({ type: 'find', cid: b.dataset.find }); b.textContent = 'Sent'; setTimeout(() => { b.textContent = 'Find'; }, 1500); } });

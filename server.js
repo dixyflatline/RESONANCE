@@ -479,6 +479,23 @@ function peopleList() { /* the room for the People view: who, where, what they h
 }
 function sendPeople(ws) { send(ws, { type: 'people', t: Date.now(), list: peopleList() }); }
 setInterval(() => { for (const ws of wss.clients) if (ws.role === 'engine' && ws.watchPeople) sendPeople(ws); }, 2000).unref();
+/* People history: every 10 s while anyone is in the room one sample is kept (people, active, holding a pad, actions per minute, pads held per instrument).
+   One evening is one file in history/; a gap of 30 minutes with nobody in the room starts a new one. */
+const HIST_DIR = path.join(__dirname, 'history');
+const showHist = { start: 0, last: 0, samples: [], file: null, dirty: false };
+function histFlush() { if (!showHist.dirty || !showHist.file) return; try { fs.mkdirSync(HIST_DIR, { recursive: true }); const f = path.join(HIST_DIR, showHist.file); fs.writeFileSync(f + '.tmp', JSON.stringify({ start: showHist.start, samples: showHist.samples })); fs.renameSync(f + '.tmp', f); showHist.dirty = false; } catch (e) { log('history not saved: ' + e.message); } }
+function histSample() {
+  const now = Date.now(), list = peopleList();
+  if (!list.length) return;
+  if (!showHist.start || now - showHist.last > 1800000) { histFlush(); showHist.start = now; showHist.samples = []; showHist.file = 'show-' + new Date(now).toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.json'; }
+  const inst = {}; for (const p of list) for (const id of p.holds) inst[id] = (inst[id] || 0) + 1;
+  showHist.samples.push({ t: now, n: list.length, a: list.filter((p) => now - p.last < 30000).length, h: list.filter((p) => p.holds.length).length, b: list.reduce((x, p) => x + p.busy, 0), inst });
+  if (showHist.samples.length > 3000) showHist.samples.shift();
+  showHist.last = now; showHist.dirty = true;
+}
+function histSummary(o) { const s = o && o.samples; if (!s || !s.length) return null; return { start: o.start, minutes: Math.max(1, Math.round((s[s.length - 1].t - o.start) / 60000)), peak: Math.max(...s.map((x) => x.n)), avgBusy: Math.round(s.reduce((a, x) => a + x.b, 0) / s.length), peakBusy: Math.max(...s.map((x) => x.b)) }; }
+function histPast() { try { return fs.readdirSync(HIST_DIR).filter((f) => /^show-.*\.json$/.test(f) && f !== showHist.file).sort().slice(-10).reverse().map((f) => { try { return histSummary(JSON.parse(fs.readFileSync(path.join(HIST_DIR, f), 'utf8'))); } catch { return null; } }).filter(Boolean); } catch { return []; } }
+setInterval(histSample, 10000).unref(); setInterval(histFlush, 60000).unref(); process.on('exit', histFlush); for (const sg of ['SIGINT', 'SIGTERM']) process.on(sg, () => process.exit(0)); // a stop or restart keeps the evening so far
 let lastLocksSig = ''; /* pad locks start with high-rate xy (no state push) and end by timeout: tell the engine page when who-holds-what changes */
 setInterval(() => { const sig = JSON.stringify([...padLocks].filter(([id]) => padHolder(id)).map(([id, L]) => [id, L.name])); if (sig !== lastLocksSig) { lastLocksSig = sig; broadcastState(); } }, 500).unref();
 
@@ -754,6 +771,7 @@ function onMessage(ws, data) {
     if (ws.role === 'engine') {
       if (msg.type === 'claim') { claimEngine(ws); return; } // Start was pressed on this page
       if (msg.type === 'watchPeople') { ws.watchPeople = !!msg.on; if (ws.watchPeople) sendPeople(ws); return; } // the People view is open
+      if (msg.type === 'history') { const cur = showHist.start && Date.now() - showHist.last < 1800000; send(ws, { type: 'history', now: Date.now(), start: cur ? showHist.start : 0, samples: cur ? showHist.samples.slice(-1080) : [], past: histPast() }); return; } // People history
       if (msg.type === 'find') { for (const c of wss.clients) if (c.role === 'client' && c.cid === msg.cid) send(c, { type: 'find', color: c.color || null }); return; } // a soft glow in that phone's colour
       if (ws !== engineSocket && (msg.type === 'playing' || msg.type === 'tick' || msg.type === 'reseed')) return; // a standby page is not the engine
       if (msg.type === 'playing') { state.playing = new Set(msg.playing.map(Number)); broadcastState(); checkKit(); }

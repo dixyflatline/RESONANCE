@@ -193,7 +193,10 @@
   .chc .nm { flex:1; display:flex; align-items:center; justify-content:center; gap:14px; font-weight:700; font-size:clamp(22px,4.2vw,64px); white-space:nowrap; } .chc.two .nm { font-size:clamp(18px,3vw,46px); } .chc .nm i { font-style:normal; font-weight:400; color:var(--muted); font-size:.45em; }
   .chc .dots { display:flex; gap:8px; justify-content:center; } .chc .dots span { width:12px; height:12px; border-radius:50%; border:1px solid transparent; } .chc.now .dots span { border-color:#7aa2ff; } .chc.now .dots span.on { background:#7aa2ff; }
   #chNext { color:var(--muted); font-size:13px; }
-  #people { top:48px; z-index:50; background:var(--bg); backdrop-filter:none; } #people .sheet { width:min(1100px,100%); } #pplClose { display:none; }
+  #people { top:48px; z-index:50; background:var(--bg); backdrop-filter:none; overflow-y:auto; align-items:flex-start; }
+  #pplHist { padding:6px 18px 22px; } #pplHist h3 { margin:18px 0 6px; font-size:14px; } #pplHist h3 small { color:var(--muted); font-weight:400; margin-left:8px; } #pplHist svg { width:100%; height:130px; display:block; background:#0f1322; border:1px solid var(--line); border-radius:10px; } #pplHist .hl { display:flex; gap:16px; font-size:11px; color:var(--muted); margin-top:4px; } #pplHist .hl i { display:inline-block; width:10px; height:3px; margin-right:5px; vertical-align:middle; }
+  #pplHist .ib { display:flex; align-items:center; gap:10px; font-size:12px; margin:3px 0; } #pplHist .ib span { width:130px; } #pplHist .ib em { flex:1; height:8px; background:#0f1322; border-radius:4px; overflow:hidden; } #pplHist .ib u { display:block; height:100%; background:#7aa2ff; } #pplHist .ib b { width:56px; text-align:right; font-weight:400; color:var(--muted); }
+  #pplHist table { width:100%; border-collapse:collapse; font-size:12px; } #pplHist th, #pplHist td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); } #pplHist th { color:var(--muted); font-weight:400; } #pplHist tr.tn td { color:#7aa2ff; } #people .sheet { width:min(1100px,100%); } #pplClose { display:none; }
 #bpmRow{display:flex;align-items:center;gap:4px}#bpmRow input{flex:1;min-width:0}#bpmRow button{width:40px;padding:6px 0;font-size:20px;line-height:1}#bpmNow{font-size:26px;margin-left:6px;vertical-align:middle}#bpmTgt{margin-left:8px}
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
@@ -396,9 +399,10 @@
 </section>
 <div id="people" hidden>
   <div class="sheet" role="dialog" aria-label="People">
-    <header><h2>People<small>Everyone in the room right now. Find flashes and buzzes that phone so you can spot who it is.</small></h2><button id="pplClose" type="button">Close</button></header>
+    <header><h2>People<small>Everyone in the room right now. Find makes that phone glow softly in its color so you can spot who it is.</small></h2><button id="pplClose" type="button">Close</button></header>
     <div id="pplSum"></div>
     <div id="pplRows"></div>
+    <div id="pplHist"></div>
   </div>
 </div>
 <div id="packs" hidden>
