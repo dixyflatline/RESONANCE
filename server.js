@@ -143,7 +143,24 @@ function touch(id, sender, what) { // returns true when the listening pages shou
   if (sameBurst && now - lastTouchBroadcast < 1000) return false;
   lastTouchBroadcast = now; return true;
 }
-function resetShow() { plays.clear(); pendingTaps.clear(); state.finale = false; } // a new performance: the gong's three strikes come back
+/* One person per pad: the first phone to move a pad holds it; others are told who has it. It frees when the holder has been still for PAD_IDLE_MS or leaves. */
+const PAD_IDLE_MS = Number(process.env.PAD_IDLE_MS) || 8000;
+const padLocks = new Map(); // stem id -> { cid, name, color, t }
+const padDenied = new Map(); // "cid:stem" -> ms of the last "taken" message (pad moves are high-rate)
+const holderHere = (cid) => { for (const ws of wss.clients) if (ws.cid === cid && ws.readyState === 1) return true; return false; };
+function padHolder(id) { const L = padLocks.get(id); return L && Date.now() - L.t < PAD_IDLE_MS && holderHere(L.cid) ? L : null; }
+function padLockOk(id, sender) { // may this person move this pad? Takes or refreshes the lock. (The engine and the operator are never locked out.)
+  if (!sender) return true;
+  const L = padHolder(id);
+  if (L && L.cid !== sender.cid) {
+    const k = sender.cid + ':' + id, now = Date.now();
+    if (now - (padDenied.get(k) || 0) > 1500) { padDenied.set(k, now); send(sender, { type: 'denied', stem: id, reason: `${L.name} has this one` }); }
+    return false;
+  }
+  if (!L || L.cid !== sender.cid) { padLocks.set(id, { cid: sender.cid, name: sender.label, color: sender.color || null, t: Date.now() }); return true; }
+  L.t = Date.now(); return true;
+}
+function resetShow() { padLocks.clear(); plays.clear(); pendingTaps.clear(); state.finale = false; } // a new performance: the gong's three strikes come back
 function playsSnapshot() {
   const out = {};
   for (const st of active.stems) { const r = rulesOf(st.id); if (r && r.maxPlays) out[st.id] = { used: plays.get(st.id) || 0, max: r.maxPlays }; }
@@ -420,8 +437,9 @@ function snapshot() {
     kitPending: kitPending ? { name: kitPending.kit.name, roles: kitPending.roles } : null,
     clients, simClients, gate: gateOpen,
     by: Object.fromEntries(touched), // stem id -> { name, t, what }
+    locks: Object.fromEntries([...padLocks].filter(([id]) => padHolder(id)).map(([id, L]) => [id, { name: L.name, color: L.color }])), // stem id -> who holds the pad
     hist: Object.fromEntries([...hist].map(([id, h]) => [id, h])),
-    people: [...wss.clients].filter((ws) => ws.role === 'client' && ws.readyState === 1 && ws.label).map((ws) => ({ name: ws.label, sim: !!ws.simName })),
+    people: [...wss.clients].filter((ws) => ws.role === 'client' && ws.readyState === 1 && ws.label).map((ws) => ({ name: ws.label, sim: !!ws.simName, color: ws.color || null, table: ws.ident ? ws.ident.table : null })),
   };
 }
 
@@ -565,7 +583,7 @@ function handleInput(msg, source, sender) {
       break;
     }
     case 'stopAll':
-      state.active.clear(); clearTimers(); state.finale = false;
+      padLocks.clear(); state.active.clear(); clearTimers(); state.finale = false;
       break;
     case 'newShow': // a new performance (engine start / restart run count): votes and the gong's strikes start again
       resetShow();
@@ -586,6 +604,7 @@ function handleInput(msg, source, sender) {
       const r = source === 'client' ? rulesOf(id) : null;
       if (r) { // participants: locked pad or limited range for this group
         if (r.hidden || !r.xy) return;
+        if (!padLockOk(id, sender)) return; /* another phone holds this pad */
         const lim = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));
         const c = { x: lim(xy.x, r.xyRange.x), y: lim(xy.y, r.xyRange.y), v: lim(xy.v, r.volRange) };
         limited = c.x !== xy.x || c.y !== xy.y || c.v !== xy.v; xy = c;
@@ -622,6 +641,24 @@ function claimEngine(ws) {
 }
 
 let guestSeq = 0;
+/* Who is who. A phone keeps a random id (pid) in its own storage; the first time the server sees it, it gets a name and a color for the evening and the table
+   from the QR code it joined with (?table=N). A reconnect gives the same name, color and table back. */
+const NAMES = ['Mia','Leo','Jun','Ana','Sam','Priya','Tom','Eli','Rosa','Kai','Noa','Ravi','Lena','Omar','Yuki','Cleo','Hugo','Ines','Theo','Zara','Milo','Nina','Arlo','Dara','Finn','Gia','Ivo','Juno','Kira','Luca','Maya','Nico','Orla','Pia','Remy','Sana','Tara','Uma','Vik','Wren','Xena','Yara','Zane','Bea','Cal','Dev','Eve','Fay'];
+const COLORS = ['#ff7ab8','#ffb347','#5fd39a','#b48cff','#7aa2ff','#ff9a7a','#7ad7ff','#d4e86a','#ff7a7a','#8affc1','#f0a6ff','#ffd166'];
+const MAX_TABLE = 20;
+const identities = new Map(); // pid -> { name, color, table }
+let identSeq = 0;
+function identityFor(pid, tableParam) {
+  const table = Number.isInteger(Number(tableParam)) && Number(tableParam) >= 1 && Number(tableParam) <= MAX_TABLE ? Number(tableParam) : null;
+  let id = pid && identities.get(pid);
+  if (!id) {
+    const k = identSeq++;
+    id = { name: k < NAMES.length ? NAMES[k] : 'Guest ' + (k - NAMES.length + 1), color: COLORS[k % COLORS.length], table: null };
+    if (pid) { if (identities.size >= 5000) identities.delete(identities.keys().next().value); identities.set(pid, id); }
+  }
+  if (table) id.table = table; /* a scan of a table's code sets or changes the table; a plain visit keeps the one it had */
+  return id;
+}
 const perIp = new Map(); // internet address -> phones connected
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url, 'http://x');
@@ -641,7 +678,8 @@ wss.on('connection', (ws, req) => {
   if (ws.role === 'listener' && PUBLIC_MODE && !wsAdmin) return ws.close(4003, 'operator only');
   if (ws.role === 'client' && url.searchParams.get('sim') && isLoopback(req)) ws.simName = String(url.searchParams.get('sim')).slice(0, 20); /* a simulated person (only this machine can say so) */
   ws.cid = Math.random().toString(36).slice(2, 10); // identifies this participant for group rules
-  ws.label = ws.simName || (ws.role === 'client' ? 'Guest ' + (++guestSeq) : null); // the name the listening page shows
+  if (ws.role === 'client' && !ws.simName) { const pidRaw = url.searchParams.get('pid'); const idn = identityFor(/^[a-z0-9]{8,40}$/.test(pidRaw || '') ? pidRaw : null, url.searchParams.get('table')); ws.ident = idn; ws.label = idn.name; ws.color = idn.color; }
+  else ws.label = ws.simName || null; // the name the listening page shows
   ws.on('pong', () => { ws.isAlive = true; });
   if (ws.role !== 'client' && ws.role !== 'listener' && ENGINE_KEY && !wsAdmin) {
     log(`${ws.role} rejected: bad or missing engine key`);
@@ -657,10 +695,11 @@ wss.on('connection', (ws, req) => {
   } else if (!ws.simName) {
     log(`${ws.role} connected (${req.socket.remoteAddress})`);
   }
-  if (ws.role === 'client') act('client', ws, 'join', {});
+  if (ws.role === 'client') act('client', ws, 'join', { table: ws.ident ? ws.ident.table : null });
 
   send(ws, { type: 'config', ...publicConfig() });
   if (ws.role === 'client') for (const n of notesCache.values()) send(ws, n);
+  if (ws.role === 'client' && ws.ident) send(ws, { type: 'you', name: ws.ident.name, color: ws.ident.color, table: ws.ident.table });
   broadcastState();
 
   ws.on('message', (data) => { try { onMessage(ws, data); } catch (e) { log(`${ws.role} message error: ${e.message}`); } }); /* one bad message must never take the show down */
@@ -668,7 +707,7 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => {
     if (ws.ip) { const n = (perIp.get(ws.ip) || 1) - 1; if (n > 0) perIp.set(ws.ip, n); else perIp.delete(ws.ip); }
     if (ws === engineSocket) { engineSocket = null; engineLeftAt = idleSince = Date.now(); state.playing.clear(); log('engine disconnected'); }
-    if (ws.role === 'client') act('client', ws, 'leave', {});
+    if (ws.role === 'client') { for (const [id, L] of padLocks) if (L.cid === ws.cid) padLocks.delete(id); act('client', ws, 'leave', {}); }
     broadcastState();
   });
 });

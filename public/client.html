@@ -20,6 +20,7 @@
   h1 small { display:block; letter-spacing:.08em; font-size:11px; font-weight:400; color:var(--muted); margin-top:2px; }
   h1 small[hidden] { display:none; }
   #status { font-size:12px; color:var(--muted); }
+  #me { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; margin-right:8px; } #me i { width:12px; height:12px; border-radius:50%; display:inline-block; } #me small { font-weight:400; color:var(--muted); }
   #status.bad { color:#ef8a7a; }
   /* grid fills the screen (no page scroll) */
   #grid { flex:1; min-height:0; display:flex; flex-direction:column; gap:12px; }
@@ -59,7 +60,7 @@
 </style>
 </head>
 <body>
-  <header><a class="brand" href="https://01melody.com" target="_blank" rel="noopener"><img src="logo.png" alt="" width="40" height="40"><h1>RESONANCE<small id="packname" hidden></small></h1></a><span id="status" class="bad">connecting…</span></header>
+  <header><a class="brand" href="https://01melody.com" target="_blank" rel="noopener"><img src="logo.png" alt="" width="40" height="40"><h1>RESONANCE<small id="packname" hidden></small></h1></a><span id="me" hidden></span><span id="status" class="bad">connecting…</span></header>
   <div id="grid"></div>
   <div id="toast"></div>
   <div id="room" hidden role="status" aria-live="polite"><img src="logo.png" alt=""><p class="big" id="roomBig"></p><p class="sub" id="roomSub"></p><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="by">RESONANCE</div></div>
@@ -149,7 +150,10 @@ window.addEventListener('error', function (e) {
     el.hidden = false;
   }
   function connect() {
-    ws = new WebSocket(`${SHOW_WS}/ws?role=client`);
+    /* A random id kept on this phone gives it the same name and color after a reconnect; ?table=N comes from the QR code on the table. */
+    let pid = ''; try { pid = localStorage.getItem('resonance.pid') || ''; if (!/^[a-z0-9]{8,40}$/.test(pid)) { pid = Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 8); localStorage.setItem('resonance.pid', pid); } } catch (e) { pid = pid || Math.random().toString(36).slice(2, 12); }
+    let tbl = ''; try { tbl = new URLSearchParams(location.search).get('table') || ''; } catch (e) { /* no table */ }
+    ws = new WebSocket(`${SHOW_WS}/ws?role=client&pid=${pid}${/^\d{1,2}$/.test(tbl) ? '&table=' + tbl : ''}`);
     const mine = ws; /* a handshake that never completes (some tablets and Wi-Fi setups) is dropped after 6 s and tried again, saying so */
     setTimeout(() => { if (mine === ws && mine.readyState === 0) { hung = true; try { mine.close(); } catch (e) { /* already closed */ } status(); } }, 6000);
     ws.onopen = () => { hung = false; status(); };
@@ -171,6 +175,7 @@ window.addEventListener('error', function (e) {
         if (cfg && m.build && cfg.build && m.build !== cfg.build) { location.reload(); return; } // the app was updated: pick up the new page
         cfg = m; $('#packname').textContent = m.pack ? m.pack.name : ''; build();
       }
+      else if (m.type === 'you') { const me = $('#me'); me.innerHTML = `<i style="background:${/^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#fff'}"></i>${String(m.name).replace(/[<>&]/g, '')}${m.table ? ` <small>· table ${Number(m.table)}</small>` : ''}`; me.hidden = false; }
       else if (m.type === 'denied') { toast(m.reason); syncSheet(); }
       else if (m.type === 'state') {
         state = m; render(); status();
