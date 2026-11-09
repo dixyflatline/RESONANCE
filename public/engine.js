@@ -331,7 +331,8 @@
   $('#mixClose').addEventListener('click', () => { $('#mixer').hidden = true; });
   /* Tabs: Configure (set up the show), Perform (play it), People (the room). Perform stays underneath the others, so the audio and the picture never stop. */
   function showTab(t) {
-    if (!['configure', 'perform', 'chords', 'people'].includes(t)) t = 'perform';
+    if (!['configure', 'perform', 'chords', 'people', 'licks'].includes(t)) t = 'perform';
+    const lf = $('#licksFrame'); if (t === 'licks') { if (!lf.getAttribute('src')) lf.src = 'licks.html'; } else { try { lf.contentWindow.postMessage({ type: 'stop' }, location.origin); } catch { /* not loaded yet */ } } /* the Lick manager loads when first opened, and stops its sound when you leave */
     document.body.dataset.tab = t;
     document.querySelectorAll('#topbar .tab').forEach((a) => a.classList.toggle('on', a.dataset.tab === t));
     if (t === 'people') openPeople(); else closePeople();

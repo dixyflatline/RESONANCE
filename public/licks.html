@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RESONANCE · Lick manager</title>
+<style>
+  :root { --bg:#0b0e1a; --panel:#131830; --line:#252b45; --text:#e8ecf8; --muted:#8a93b4; --acc:#7aa2ff; --gold:#e8b33d; --ok:#5fd39a; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); padding:10px 18px; display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; }
+  h1 { font-size:15px; margin:0 8px 0 0; letter-spacing:.12em; text-transform:uppercase; } h1 small { color:var(--muted); letter-spacing:0; text-transform:none; font-weight:400; margin-left:8px; }
+  label.f { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
+  select, input[type=search], button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; }
+  button { cursor:pointer; } button:hover { border-color:var(--acc); } button:disabled { opacity:.5; cursor:default; }
+  input[type=range] { width:110px; accent-color:var(--acc); }
+  .sp { flex:1; } #count { color:var(--muted); font-size:12px; }
+  #favOnly.on { border-color:var(--gold); color:var(--gold); }
+  main { padding:16px 18px 90px; display:grid; grid-template-columns:repeat(auto-fill, minmax(440px, 1fr)); gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px 10px; display:flex; flex-direction:column; gap:6px; min-width:0; } .card.playing { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
+  .card .top { display:flex; align-items:center; gap:8px; } .card .src { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; font-size:13px; }
+  .tag { font-size:11px; color:var(--muted); border:1px solid var(--line); border-radius:99px; padding:1px 8px; white-space:nowrap; } .tag.chord { color:var(--text); }
+  .staff { background:#f4f1e8; border-radius:8px; min-height:110px; display:flex; align-items:center; } .staff svg { width:100%; height:auto; display:block; }
+  .card .bot { display:flex; align-items:center; gap:8px; } .card .bot .sp { flex:1; }
+  .play { width:84px; } .play.on { background:var(--acc); color:#0b0e1a; border-color:var(--acc); }
+  .star { font-size:18px; line-height:1; padding:3px 9px; color:var(--muted); } .star.on { color:var(--gold); border-color:var(--gold); }
+  footer { position:fixed; left:0; right:0; bottom:0; background:var(--bg); border-top:1px solid var(--line); padding:10px 18px; display:flex; gap:12px; align-items:center; z-index:5; }
+  footer b { color:var(--gold); } #msg { color:var(--ok); font-size:12px; } #msg.err { color:#e0655a; }
+  #empty { grid-column:1/-1; color:var(--muted); padding:30px 0; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lick manager<small>jazz and blues licks, in C major or A minor</small></h1>
+  <label class="f">Set <select id="fSet"><option value="">All</option></select></label>
+  <label class="f">Kind <select id="fFam"><option value="">All</option></select></label>
+  <input id="fQ" type="search" placeholder="Search player or tune" style="width:190px">
+  <button id="favOnly" type="button" title="Show only favorites">★ Favorites only</button>
+  <span id="count"></span>
+  <span class="sp"></span>
+  <label class="f">Tempo <input id="tempo" type="range" min="60" max="200" value="100"><b id="tempoV" style="color:var(--text);width:30px">100</b></label>
+  <label class="f"><input id="loop" type="checkbox" checked> Loop</label>
+  <label class="f"><input id="click" type="checkbox"> Click</label>
+</header>
+<main id="grid"><div id="empty">Loading licks…</div></main>
+<footer>
+  <span><b id="favN">0</b> favorites</span>
+  <button id="exportBtn" type="button">Export favorites to the Resonance licks repository</button>
+  <button id="dlBtn" type="button">Download JSON</button>
+  <span id="msg"></span>
+</footer>
+<script src="vendor/vexflow.js"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s), SET_NAME = { simple: 'Simple set', full: 'Full set', blues: 'Blues books' };
+  let lib = null, favs = new Set(), shown = [], playing = null, tempoUser = false;
+  const NAMES = ['c', 'db', 'd', 'eb', 'e', 'f', 'f#', 'g', 'ab', 'a', 'bb', 'b'];
+  const msg = (t, err) => { const m = $('#msg'); m.textContent = t; m.className = err ? 'err' : ''; if (t) setTimeout(() => { if (m.textContent === t) m.textContent = ''; }, 6000); };
+  async function api(url, opt) { const r = await fetch(url, { cache: 'no-store', ...opt }); if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'Open this page from the engine on the operator computer' : `HTTP ${r.status}`); return r.json(); }
+
+  /* ---------- notation ---------- */
+  const DUR = [[16, 'w'], [12, 'hd'], [8, 'h'], [6, 'qd'], [4, 'q'], [3, '8d'], [2, '8'], [1, '16']];
+  function chunks(start, len) { /* split an event (in 16ths) so no piece crosses a bar line, the middle of the bar or its own alignment */
+    const out = []; let s = start, left = len;
+    while (left > 0) {
+      const pos = s % 16, low = pos & -pos;
+      let c = Math.min(left, 16 - pos, pos > 0 && pos < 8 ? 8 - pos : 99, pos === 0 ? 16 : 2 * low);
+      const d = DUR.find(([n]) => n <= c); c = d[0];
+      out.push({ s, n: c, d: d[1] }); s += c; left -= c;
+    }
+    return out;
+  }
+  function draw(el, lick) {
+    const VF = Vex.Flow; el.innerHTML = '';
+    const ev = []; let cursor = 0;
+    for (const [b, l, m] of lick.notes) {
+      const s = Math.round(b * 4), n = Math.max(1, Math.round(l * 4));
+      if (s > cursor) ev.push({ rest: true, s: cursor, n: s - cursor });
+      ev.push({ rest: false, s, n, m }); cursor = s + n;
+    }
+    const bars = Math.ceil(cursor / 16);
+    const perBar = Array.from({ length: bars }, () => []);
+    for (const e of ev) {
+      const cs = chunks(e.s, e.n);
+      cs.forEach((c, i) => perBar[Math.floor(c.s / 16)].push({ ...c, rest: e.rest, m: e.m, tieNext: !e.rest && i < cs.length - 1 }));
+    }
+    const widths = perBar.map((b, i) => Math.max(100, 30 + b.length * 21) + (i === 0 ? 70 : 0)), W = widths.reduce((a, b) => a + b, 0) + 20, H = 170;
+    const r = new VF.Renderer(el, VF.Renderer.Backends.SVG); r.resize(W, H); const ctx = r.getContext();
+    el.querySelector('svg').setAttribute('viewBox', `0 0 ${W} ${H}`); el.querySelector('svg').removeAttribute('width'); el.querySelector('svg').removeAttribute('height');
+    let x = 10, prevTie = null; const ties = [];
+    perBar.forEach((bar, bi) => {
+      const st = new VF.Stave(x, 38, widths[bi]);
+      if (bi === 0) st.addClef('treble').addKeySignature('C').addTimeSignature('4/4');
+      st.setContext(ctx).draw();
+      const notes = bar.map((c) => {
+        let key = 'b/4';
+        if (!c.rest) { const o = Math.floor(c.m / 12) - 1; key = `${NAMES[c.m % 12]}/${o}`; }
+        const sn = new VF.StaveNote({ keys: [key], duration: c.d + (c.rest ? 'r' : ''), auto_stem: true });
+        if (c.d.endsWith('d')) VF.Dot.buildAndAttach([sn], { all: true });
+        return { sn, c };
+      });
+      const tick = notes.map((n) => n.sn);
+      const voice = new VF.Voice({ num_beats: 4, beat_value: 4 }).setStrict(false).addTickables(tick);
+      VF.Accidental.applyAccidentals([voice], 'C');
+      new VF.Formatter().joinVoices([voice]).format([voice], widths[bi] - (bi === 0 ? 110 : 30));
+      const beams = VF.Beam.generateBeams(tick, { groups: [new VF.Fraction(1, 4)] });
+      voice.draw(ctx, st); beams.forEach((bm) => bm.setContext(ctx).draw());
+      notes.forEach((n) => { if (prevTie) { ties.push(new VF.StaveTie({ first_note: prevTie, last_note: n.sn, first_indices: [0], last_indices: [0] })); prevTie = null; } if (n.c.tieNext) prevTie = n.sn; });
+      x += widths[bi];
+    });
+    ties.forEach((t) => t.setContext(ctx).draw());
+  }
+
+  /* ---------- sound: the lick over its chord, on a bass note and a soft pad ---------- */
+  let ac = null, nodes = [], timer = 0;
+  const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  function tone(t, dur, midi, type, gain, cutoff, att = 0.01, rel = 0.12) {
+    const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = type; o.frequency.value = hz(midi); f.type = 'lowpass'; f.frequency.value = cutoff; f.Q.value = 0.5;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + att); g.gain.setValueAtTime(gain, t + Math.max(att, dur - rel)); g.gain.linearRampToValueAtTime(0, t + dur + rel);
+    o.connect(f); f.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + rel + 0.05); nodes.push(o);
+  }
+  function stop() {
+    clearTimeout(timer); timer = 0;
+    for (const o of nodes) { try { o.stop(); } catch { /* already stopped */ } } nodes = [];
+    if (playing) { const c = document.querySelector(`[data-id="${playing}"]`); if (c) { c.classList.remove('playing'); c.querySelector('.play').classList.remove('on'); c.querySelector('.play').textContent = '▶ Play'; } }
+    playing = null;
+  }
+  function play(l) {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    stop(); playing = l.id;
+    const c = document.querySelector(`[data-id="${l.id}"]`); if (c) { c.classList.add('playing'); c.querySelector('.play').classList.add('on'); c.querySelector('.play').textContent = '■ Stop'; }
+    const T = Number($('#tempo').value), spb = 60 / T, t0 = ac.currentTime + 0.12, end = l.notes.reduce((a, n) => Math.max(a, n[0] + n[1]), 0), bars = Math.max(2, Math.ceil(end / 4 - 1e-9));
+    const rootM = 36 + l.chordRoot, tones = l.chordTones.map((p) => 48 + ((l.chordRoot + p) % 12 < 5 ? 12 : 0) + ((l.chordRoot + p) % 12));
+    for (let bar = 0; bar < bars; bar++) {
+      const tb = t0 + bar * 4 * spb;
+      tone(tb, 1.9 * spb, rootM + 12, 'triangle', 0.22, 700); tone(tb + 2 * spb, 1.9 * spb, rootM + 12, 'triangle', 0.18, 700); /* bass on 1 and 3 */
+      for (const m of tones) tone(tb, 3.9 * spb, m, 'sine', 0.05, 1500, 0.08, 0.3); /* soft chord */
+      if ($('#click').checked) for (let k = 0; k < 4; k++) tone(tb + k * spb, 0.04, k ? 96 : 100, 'square', 0.04, 5000, 0.001, 0.01);
+    }
+    for (const [b, len, m] of l.notes) { const vel = 0.8; tone(t0 + b * spb, Math.max(0.08, len * spb * 0.92), m, 'sawtooth', 0.13 * vel, 2600, 0.012, 0.09); }
+    timer = setTimeout(() => { const again = $('#loop').checked && playing === l.id; stop(); if (again) play(l); }, (bars * 4 * spb + 0.25) * 1000);
+  }
+
+  /* ---------- the list ---------- */
+  const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); const l = shown.find((x) => x.id === e.target.dataset.id); if (l) { try { draw(e.target.querySelector('.staff'), l); } catch (err) { e.target.querySelector('.staff').textContent = 'Could not draw this lick: ' + err.message; } } } }, { rootMargin: '400px' });
+  function render() {
+    const set = $('#fSet').value, fam = $('#fFam').value, q = $('#fQ').value.trim().toLowerCase(), fo = $('#favOnly').classList.contains('on');
+    stop(); io.disconnect();
+    shown = lib.licks.filter((l) => (!set || l.set === set) && (!fam || l.fam === fam) && (!q || l.src.toLowerCase().includes(q)) && (!fo || favs.has(l.id)));
+    $('#count').textContent = `${shown.length} of ${lib.licks.length} licks`;
+    const grid = $('#grid'); grid.innerHTML = '';
+    if (!shown.length) { grid.innerHTML = `<div id="empty">${fo ? 'No favorites yet. Click a star on a lick.' : 'No licks match.'}</div>`; return; }
+    for (const l of shown) {
+      const c = document.createElement('div'); c.className = 'card'; c.dataset.id = l.id;
+      c.innerHTML = `<div class="top"><span class="src" title="${esc(l.src)}">${esc(l.src || l.id)}</span><span class="tag chord">${esc(l.chord)}</span><span class="tag">${esc(lib.fams[l.fam].label)} · ${esc(SET_NAME[l.set] || l.set)}</span></div><div class="staff"></div><div class="bot"><button class="play" type="button">▶ Play</button><span class="tag">${l.notes.length} notes</span><span class="sp"></span><button class="star${favs.has(l.id) ? ' on' : ''}" type="button" title="Favorite">${favs.has(l.id) ? '★' : '☆'}</button></div>`;
+      grid.appendChild(c); io.observe(c);
+    }
+  }
+  const esc = (x) => String(x).replace(/[<>&"]/g, '');
+  let saveT = 0;
+  function saveFavs() { $('#favN').textContent = favs.size; clearTimeout(saveT); saveT = setTimeout(async () => { try { await api('/api/licks/favorites', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...favs] }) }); } catch (e) { msg('Could not save favorites: ' + e.message, true); } }, 300); }
+  $('#grid').addEventListener('click', (e) => {
+    const card = e.target.closest('.card'); if (!card) return; const l = lib.licks.find((x) => x.id === card.dataset.id);
+    if (e.target.closest('.play')) { if (playing === l.id) stop(); else { if (!tempoUser) { /* start at the lick's own tempo, within a playable range */ $('#tempo').value = Math.max(60, Math.min(200, l.tempo)); $('#tempoV').textContent = $('#tempo').value; } play(l); } }
+    else if (e.target.closest('.star')) { const on = !favs.has(l.id); on ? favs.add(l.id) : favs.delete(l.id); const b = e.target.closest('.star'); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; saveFavs(); if ($('#favOnly').classList.contains('on') && !on) card.remove(); }
+  });
+  $('#tempo').addEventListener('input', () => { tempoUser = true; $('#tempoV').textContent = $('#tempo').value; if (playing) { const l = lib.licks.find((x) => x.id === playing); play(l); } });
+  for (const id of ['#fSet', '#fFam']) $(id).addEventListener('change', render);
+  $('#fQ').addEventListener('input', () => { clearTimeout($('#fQ')._t); $('#fQ')._t = setTimeout(render, 200); });
+  $('#favOnly').addEventListener('click', () => { $('#favOnly').classList.toggle('on'); render(); });
+  $('#exportBtn').addEventListener('click', async () => {
+    const b = $('#exportBtn'); b.disabled = true;
+    try { await api('/api/licks/favorites', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...favs] }) }); const r = await api('/api/licks/export', { method: 'POST' }); msg(`Exported ${r.count} favorite${r.count === 1 ? '' : 's'} to ${r.file}`); } catch (e) { msg('Could not export: ' + e.message, true); }
+    b.disabled = false;
+  });
+  $('#dlBtn').addEventListener('click', () => {
+    const picked = lib.licks.filter((l) => favs.has(l.id)); const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), licks: picked }, null, 1)], { type: 'application/json' })); a.download = 'resonance-licks-favorites.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  window.addEventListener('pagehide', stop);
+  window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.type === 'stop') stop(); });
+  (async () => {
+    try {
+      const [L, F] = await Promise.all([api('/api/licks'), api('/api/licks/favorites')]); lib = L; favs = new Set(F.ids || []); $('#favN').textContent = favs.size;
+      for (const [k, n] of Object.entries(L.sets)) $('#fSet').insertAdjacentHTML('beforeend', `<option value="${k}">${SET_NAME[k] || k} (${n})</option>`);
+      for (const [k, v] of Object.entries(L.fams)) $('#fFam').insertAdjacentHTML('beforeend', `<option value="${k}">${v.label} · ${v.chord}</option>`);
+      render();
+    } catch (e) { $('#grid').innerHTML = `<div id="empty">Could not load the licks: ${esc(e.message)}</div>`; }
+  })();
+})();
+</script>
+</body>
+</html>

@@ -12,6 +12,7 @@ const { scanPacks, summary, publicGroup } = require('./lib/packs');
 const { Sim } = require('./lib/sim');
 const Kits = require('./lib/kits');
 const Sound = require('./lib/soundkits');
+const Licks = require('./lib/licks');
 
 const PORT = Number(process.env.PORT) || 8080;
 // When deployed publicly, set ENGINE_KEY so only you can run the audio engine or send
@@ -347,6 +348,27 @@ function handle(req, res) {
         json(res, { ok: true });
       });
     }
+    res.writeHead(405); return res.end('Method not allowed');
+  }
+  if (p === '/api/licks' || p.startsWith('/api/licks/')) { /* the Lick manager (public/licks.html): the lick library, favorites, and export to licks/repository.json. Operator only. */
+    if (!admin || (req.method !== 'GET' && !sameOrigin(req))) { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 403 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Forbidden' : 'engine key required')); }
+    const sub = p.split('/')[3] || '';
+    try {
+      if (req.method === 'GET' && !sub) return json(res, Licks.library(ROOT));
+      if (req.method === 'GET' && sub === 'favorites') return json(res, { ids: Licks.favorites(ROOT) });
+      if (req.method === 'PUT' && sub === 'favorites') {
+        let body = ''; req.on('data', (c) => { body += c; if (body.length > 2e5) req.destroy(); });
+        req.on('end', () => {
+          let ids; try { ids = JSON.parse(body).ids; } catch { ids = null; }
+          if (!Array.isArray(ids) || ids.length > 5000 || !ids.every((x) => typeof x === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(x))) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'ids must be a list of lick ids' })); }
+          try { Licks.saveFavorites(ROOT, [...new Set(ids)]); } catch (e) { res.writeHead(500); return res.end(String(e.message)); }
+          json(res, { ok: true, count: ids.length });
+        });
+        return;
+      }
+      if (req.method === 'POST' && sub === 'export') { const r = Licks.exportRepository(ROOT); log(`licks repository: ${r.count} favorites exported`); return json(res, { ok: true, ...r }); }
+      if (req.method === 'POST' && sub === 'reload') { Licks.reload(); return json(res, { ok: true }); }
+    } catch (e) { res.writeHead(500); return res.end(String(e.message)); }
     res.writeHead(405); return res.end('Method not allowed');
   }
   if (p === '/api/setlists' || p.startsWith('/api/setlists/')) { // set lists: a text file (setlists/<name>.txt) of fingerprint ids, one per line, in playing order. Operator only.

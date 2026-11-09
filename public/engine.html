@@ -186,6 +186,7 @@
   #cfg .sheet { width:100%; max-height:none; border:0; border-radius:0; background:transparent; overflow:visible; } #cfg .sheet > header { padding:0 0 8px; border:0; } #kitsClose, #fpClose { display:none; } #cfg .sheet > footer { padding:8px 0 0; }
   #cfg section { margin:0; } #cfg #xmlBox { margin:0; }
   #slEdRows { display:flex; flex-direction:column; gap:4px; } .slr { display:flex; align-items:center; gap:8px; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:#0f1322; } .slr .n { color:var(--muted); width:22px; } .slr .t { flex:1; } .slr .t small { color:var(--muted); } .slr button { padding:1px 7px; font-size:12px; }
+  #vLicks { position:fixed; left:0; right:0; top:48px; bottom:0; z-index:50; background:var(--bg); display:none; } body[data-tab="licks"] #vLicks { display:block; } #vLicks iframe { width:100%; height:100%; border:0; display:block; }
   #vChords { position:fixed; left:0; right:0; top:48px; bottom:0; z-index:50; background:var(--bg); overflow:auto; padding:14px 20px 20px; display:none; flex-direction:column; gap:14px; } body[data-tab="chords"] #vChords { display:flex; }
   #chHead { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; } #chTitle { font-size:30px; font-weight:700; } #chInfo { color:var(--muted); font-size:13px; margin-top:2px; } #chClock { color:var(--muted); font-size:13px; text-align:right; white-space:pre; }
   #chGrid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); grid-auto-rows:minmax(110px,1fr); gap:10px; }
@@ -210,7 +211,7 @@
 <div id="srvBanner" hidden role="alert"></div>
 <header id="topbar">
   <div class="brand">RESONANCE</div>
-  <nav class="tabs"><a class="tab" data-tab="configure">Configure</a><a class="tab on" data-tab="perform">Perform</a><a class="tab" data-tab="chords">Chords</a><a class="tab" data-tab="people">People</a></nav>
+  <nav class="tabs"><a class="tab" data-tab="configure">Configure</a><a class="tab on" data-tab="perform">Perform</a><a class="tab" data-tab="chords">Chords</a><a class="tab" data-tab="people">People</a><a class="tab" data-tab="licks">Licks</a></nav>
   <span style="flex:1"></span>
   <button id="mixerBtn" class="pill" type="button" title="Mixer: each fader is the loudest the audience can make that instrument">Mixer</button>
   <span style="display:flex;gap:8px;align-items:center"><span id="onAirPill" class="pill onair" hidden title="The audio engine is live"><i></i><span>● ON AIR</span></span><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button></span>
@@ -392,6 +393,7 @@
     </div>
   </div>
 </section>
+<section id="vLicks" aria-label="Licks"><iframe id="licksFrame" title="Lick manager"></iframe></section>
 <section id="vChords" aria-label="Chords">
   <div id="chHead"><div><div id="chTitle">–</div><div id="chInfo"></div></div><div id="chClock"></div></div>
   <div id="chGrid"></div>
