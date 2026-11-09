@@ -234,7 +234,12 @@
 
   let gateOpen = null;
   function showGate(clients) { const b = $('#gatePill'); if (!b || gateOpen === null) return; b.hidden = false; b.classList.toggle('closed', !gateOpen); b.lastElementChild.textContent = gateOpen ? `Audience open · ${clients ?? 0}` : 'Audience closed'; }
-  { const b = $('#gatePill'); if (b) b.addEventListener('click', () => { if (gateOpen === null) return; if (gateOpen && !confirm('Close the room? Every phone is sent back to the waiting page until you open it again.')) return; send({ type: 'gate', open: !gateOpen }); }); }
+  { const b = $('#gatePill'); if (b) { let armed = 0, armTimer = 0; /* no pop-up window (it freezes the page, and the sound with it): the first click arms, a second click within 4 s closes the room */
+    b.addEventListener('click', () => {
+      if (gateOpen === null) return;
+      if (gateOpen && !armed) { armed = 1; b.lastElementChild.textContent = 'Close the room? Click again'; b.classList.add('closed'); clearTimeout(armTimer); armTimer = setTimeout(() => { armed = 0; showGate(); }, 4000); return; }
+      armed = 0; clearTimeout(armTimer); send({ type: 'gate', open: !gateOpen });
+    }); } }
   function showHolders(locks) { /* who is playing each pad right now (the server's pad locks): a coloured name on the instrument's row */
     document.querySelectorAll('.stemrow[data-id]').forEach((row) => {
       const L = locks && locks[row.dataset.id]; let tag = row.querySelector('.holder');
