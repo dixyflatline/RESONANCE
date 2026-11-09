@@ -333,6 +333,8 @@
   #mixerRow { padding:0 16px 16px; } #mixer { position:static; background:#0e1224; border:1px solid var(--line); border-radius:14px; padding:12px 14px; } #mixer[hidden] { display:block; } #mixClose { display:none; } #mixer .mhead b { font-size:15px; }
   #mixGroups { gap:10px; } .mg { flex:1 1 auto; border-width:2px; border-radius:12px; background:#0b0e1c; padding:8px 8px 8px; } .mg > b { font-size:11px; margin-bottom:6px; } .mstrips { justify-content:space-around; gap:6px; } .ms { width:auto; min-width:34px; flex:1; } .ms .mf { height:70px; } .ms input[type=range] { height:70px; } #mixer .mhead { margin-bottom:4px; } .ms span { font-size:11px; max-width:none; }
   #dock { position:static; margin:0; border:0; box-shadow:none; background:transparent; padding:0; grid-template-columns:1fr; } #dock #stopAll, #dock #regen { display:none; } #dock #startSong { height:44px; }
+  #pNote { position:relative; } #pNote .nx { display:none; position:absolute; right:6px; top:6px; z-index:2; width:24px; height:24px; padding:0; border:0; border-radius:50%; background:transparent; color:#ffcc66; font-size:18px; line-height:1; cursor:pointer; } #pNote .nx:hover { background:#ffffff1f; }
+  #pNote:has(#alert:not([hidden])) .nx, #pNote:has(#updateBar:not([hidden])) .nx, #pNote:has(#fpStatus:not([hidden])) .nx { display:block; } #pNote #alert, #pNote #updateBar, #pNote #fpStatus { padding-right:34px; }
   #gate { z-index:6; background:rgba(11,14,28,.97); }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
@@ -359,7 +361,7 @@
     <div id="chordNow"><span id="cName">–</span><span id="cRoman"></span><span id="cBar"></span></div>
     <div id="chordBars"></div>
   </div></div>
-  <div id="pNote"><div id="alert" hidden></div>
+  <div id="pNote"><button id="pNoteX" class="nx" type="button" aria-label="Close message" title="Close">×</button><div id="alert" hidden></div>
   <div id="updateBar" hidden><span>The app was updated on the server.</span><button id="reloadBtn">Reload page</button></div><div id="fpStatus" class="fpstatus" hidden></div></div>
 </section>
 <aside>
@@ -585,5 +587,6 @@
 <script src="flac-encoder.js"></script>
 <script src="engine.js"></script>
 <div id="precount" hidden aria-live="assertive"></div>
+<script>document.getElementById('pNoteX').addEventListener('click',()=>{document.querySelectorAll('#pNote > #alert, #pNote > #updateBar, #pNote > #fpStatus').forEach((e)=>{e.hidden=true;});});</script>
 </body>
 </html>
