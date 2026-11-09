@@ -167,6 +167,7 @@
   #dock { position:sticky; bottom:-18px; margin:0 -18px -18px; padding:12px 18px; background:var(--panel); border-top:1px solid var(--line); display:grid; grid-template-columns:1.4fr 1fr; gap:8px; z-index:3; box-shadow:0 -10px 18px rgba(0,0,0,.35); }
   #dock #regen { background:#27406e; border-color:#3d5f9c; font-weight:600; }
   .liverow .stem[data-state=playing] .dot { background:var(--c); } .livegear { flex:none; align-self:center; padding:4px 8px; font-size:13px; border-radius:8px; } .livegear[aria-expanded=true] { border-color:var(--accent); }
+.ttile { flex:1; text-align:center; padding:10px 0; border-radius:8px; background:var(--c); color:#0b0f1a; font-weight:800; font-size:18px; text-decoration:none; } .ttile:hover { filter:brightness(1.12); }
   #liveDetail { display:flex; flex-direction:column; gap:10px; padding:10px 12px; margin:-2px 0 4px; border:1px solid var(--line); border-radius:10px; background:#0e1224; } #liveDetail[hidden] { display:none; }
   #liveIn { border-top:1px solid var(--line); padding-top:14px; } .livemeter { height:6px; background:#161c36; border-radius:3px; overflow:hidden; } .livemeter i { display:block; height:100%; width:0; background:#5fd39a; transition:width .08s; } .liveroutes { display:flex; flex-direction:column; gap:6px; } #liveOn[aria-pressed=true] { background:#27406e; border-color:#3d5f9c; } #liveNote.err { color:#ffb4a8; }
   @media (max-width: 1000px) { body { grid-template-columns:1fr; grid-template-rows:auto auto 60vh; height:auto; } #fxpanel { border-right:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); } }
@@ -186,6 +187,13 @@
     <div id="urls"></div>
     <div id="qr" title="Scan with a phone camera" style="background:#fff;padding:8px;border-radius:8px;width:150px;margin-top:8px"></div>
     <div class="label" id="qrhint" style="margin-top:4px;font-size:11px;opacity:.7">Scan to join. Phone must be on the same Wi-Fi.</div>
+  </section>
+  <section><div class="label dh">Tables · printed QR cards</div>
+    <div id="tableTiles" style="display:flex;gap:8px;margin-top:2px">
+      <a href="/table-qr/Resonance-table-1.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#e0655a" title="Table 1: open the card to print">1</a><a href="/table-qr/Resonance-table-2.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#e8a33d" title="Table 2: open the card to print">2</a><a href="/table-qr/Resonance-table-3.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#5fd39a" title="Table 3: open the card to print">3</a><a href="/table-qr/Resonance-table-4.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#7aa2ff" title="Table 4: open the card to print">4</a><a href="/table-qr/Resonance-table-5.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#b48cff" title="Table 5: open the card to print">5</a>
+    </div>
+    <div class="label" style="margin-top:6px;font-size:11px;opacity:.7">One permanent QR per table (play.01melody.com/?table=N). Print and laminate once.</div>
+    <a href="/poster.pdf" target="_blank" rel="noopener" style="color:var(--accent);font-size:13px">Open poster PDF ↗</a>
   </section>
   <section><div class="label dh">Fangzhang 方丈 · server</div>
   <div id="srvBig" class="ok"><i></i><div><b id="srvState">Checking…</b><div id="srvDetail" class="muted"></div></div></div>

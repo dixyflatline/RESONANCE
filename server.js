@@ -358,6 +358,10 @@ function handle(req, res) {
     const items = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((id) => { const m = /^[a-z0-9-]{1,64}$/.test(id) ? Fingerprints.read(id) : null; return { id, name: m ? m.name : id, mood: m ? (m.mood || '') : '', ok: !!m }; });
     return json(res, { name, items });
   }
+  { /* the printed table cards and the poster (PDFs kept beside the server) */
+    const tq = p.match(/^\/table-qr\/Resonance-table-([1-5])\.pdf$/), pf = p === '/poster.pdf' ? 'resonance-poster.pdf' : tq ? path.join('table-qr', `Resonance-table-${tq[1]}.pdf`) : null;
+    if (pf) { const fp = path.join(__dirname, pf); if (!fs.existsSync(fp)) { res.writeHead(404); return res.end('not found'); } res.writeHead(200, { 'content-type': 'application/pdf', 'content-disposition': 'inline' }); return fs.createReadStream(fp).pipe(res); }
+  }
   if (p === '/api/config') return json(res, publicConfig());
   if (p === '/api/kits') return json(res, kitInfo());
   if (p === '/api/packs') { rescan(); return json(res, { active: active.id, packs: packList.map(summary) }); }
