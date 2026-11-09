@@ -341,7 +341,7 @@
       mm.style.height = Math.round(Math.min(1, lvl) * 100) + '%'; mm.style.background = lvl > 0.8 ? '#e0655a' : '#5fd39a';
     });
   }
-  setInterval(mixerSync, 150);
+  setInterval(() => { if (!document.hidden) mixerSync(); }, 150);
   $('#mixGroups').addEventListener('input', (e) => {
     const el = e.target.closest('.ms'); if (!el) return; const id = el.dataset.id, v = Number(e.target.value);
     if (id === 'master') { $('#vol').value = v; $('#vol').dispatchEvent(new Event('input')); }
@@ -672,9 +672,23 @@
   }
 
   // ---------------- Audio setup ----------------
+  const LAT = { safe: 'playback', balanced: 'balanced', low: 'interactive' };
+  function latencyKey() { let k = 'safe'; try { k = localStorage.getItem('resonance.latency') || 'safe'; } catch { /* default */ } return LAT[k] ? k : 'safe'; }
+  const latencyMode = () => LAT[latencyKey()];
+  { const sel = $('#audioBuf'); if (sel) { sel.value = latencyKey(); sel.addEventListener('change', () => { try { localStorage.setItem('resonance.latency', sel.value); } catch { /* not saved */ } toast('audio', 'ok', 'Audio buffer saved. Reload this page and press ON AIR to use it.', 8000); }); } }
+  let hiddenSince = 0, hiddenTotal = 0;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenSince = Date.now(); else if (hiddenSince) { hiddenTotal += Date.now() - hiddenSince; hiddenSince = 0; } });
+  setInterval(() => { /* what the browser says about its audio output: buffer size and any dropouts (Chrome) */
+    const d = $('#audioDiag'); if (!d) return;
+    if (!ctx) { d.textContent = 'Starts when the engine is on air.'; return; }
+    const ps = ctx.playoutStats, lat = Math.round(((ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000);
+    d.textContent = `${ctx.state} · ${ctx.sampleRate / 1000} kHz · latency ${lat} ms` + (ps ? ` · dropouts ${ps.underrunEvents} (${Math.round(ps.underrunDuration * 1000)} ms)` : ' · dropout count not available in this browser');
+  }, 2000);
   async function start() {
-    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    /* A bigger audio buffer rides out busy moments (a pop-up, another program, the page in the background) without crackles; the cost is a little delay on the live input. Choose in Configure, Sound Check B. */
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: latencyMode() });
     await ctx.resume();
+    ctx.addEventListener('statechange', () => { if (ctx.state !== 'running') { toast('audio', 'err', 'The audio was interrupted by the browser or system. Resuming…', 6000); ctx.resume().catch(() => {}); } });
     master = ctx.createGain(); master.gain.value = Number($('#vol').value);
     brightness = ctx.createBiquadFilter(); brightness.type = 'lowpass'; brightness.Q.value = 0.5;
     applyBrightness(Number($('#bright').value));
@@ -1107,7 +1121,7 @@
     return { notes: r.notes, beats: r.beats, pos, bpb: cfg.beatsPerBar || 4, color: st.def.color || '#8fb8ff', mode, start, label, gains: st.def.complexity ? [1, ResonanceXY.layerGain(xy.x, 0), ResonanceXY.layerGain(xy.x, 1)] : [1, 0, 0] };
   }
   setInterval(() => { /* the little piano rolls in the instrument cards */
-    if (document.body.dataset.tab !== 'perform' || !window.ResonanceRoll) return;
+    if (document.hidden || document.body.dataset.tab !== 'perform' || !window.ResonanceRoll) return;
     document.querySelectorAll('.xy-roll-mini').forEach((cv) => {
       const row = cv.closest('.stemrow'), v = row && rollViewFor(Number(row.dataset.id));
       if (v) ResonanceRoll.draw(cv, v); else if (cv.width) cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
@@ -1463,7 +1477,7 @@
     put('#pTplR', tp ? `Template: ${tp.rhythmic}` : '');
     put('#pLiveLine', live && live.on ? 'Live input on' : 'Line in');
   }
-  setInterval(pHeadSync, 600);
+  setInterval(() => { if (!document.hidden) pHeadSync(); }, 600);
 
   /* Chords tab: the whole progression, four bars to a row, the bar that is sounding lit, with the beat. */
   let chBuilt = '', chBar = -1, chBeat = -1, onAirAt = 0;
@@ -1490,7 +1504,7 @@
     const items = (tonight && tonight.items) || [], i = items.findIndex((x) => x.id === tonight.current), nx = i >= 0 ? items[i + 1] : null;
     $('#chNext').textContent = nx ? `Next: ${nx.name}, after the fade-out and a 2-bar count-in.` : i >= 0 ? 'This is the last song in the set list.' : '';
   }
-  setInterval(updateChordsTab, 100);
+  setInterval(() => { if (!document.hidden) updateChordsTab(); }, 100);
 
   function draw() { /* (the background ring picture is gone: this keeps the chord display and the instrument levels for the mixer meters) */
     requestAnimationFrame(draw);

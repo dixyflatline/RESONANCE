@@ -553,6 +553,10 @@
     <div class="label" style="margin-top:6px;font-size:11px;opacity:.7">One permanent QR per table (play.01melody.com/?table=N). Print and laminate once.</div>
     <a href="/poster.pdf" target="_blank" rel="noopener" style="color:var(--accent);font-size:13px">Open poster PDF ↗</a>
   </section>
+  <section><div class="label dh">Audio</div>
+    <label><span class="label">Audio buffer (crackles when other programs are busy? choose Safe)</span><select id="audioBuf"><option value="safe">Safe: biggest buffer, a little delay on the live input</option><option value="balanced">Balanced</option><option value="low">Low delay: smallest buffer</option></select></label>
+    <div class="label" id="audioDiag" style="margin-top:4px">–</div>
+  </section>
   <section><div class="label dh">Fangzhang 方丈 · server</div>
   <div id="srvBig" class="ok"><i></i><div><b id="srvState">Checking…</b><div id="srvDetail" class="muted"></div></div></div>
   <div id="srv"><span id="srvInfo">…</span><button id="restartBtn" title="Stops and starts the server (needs npm start)">Restart server</button></div>
