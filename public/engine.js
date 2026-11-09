@@ -341,7 +341,7 @@
       const id = el.dataset.id, inp = el.querySelector('input'), mm = el.querySelector('.mm i'), ob = el.querySelector('.ovr'); let val = null, lvl = 0;
       if (id === 'master') { val = Number($('#vol').value); lvl = lvlMaster; inp.max = '1.2'; }
       else if (id === 'bright') val = Number($('#bright').value);
-      else if (id === 'live') { const g = $('#liveGain'); if (g) { val = Number(g.value); inp.max = '2'; } else inp.disabled = true; setOnOff(ob, !!(live.on && !liveMuted)); if (live.on && live.an) { live.an.getFloatTimeDomainData(live.buf); let q = 0; for (const x of live.buf) q += x * x; lvl = Math.min(1, Math.sqrt(q / live.buf.length) * 4); } }
+      else if (id === 'live') { const g = $('#liveGain'); if (g) { val = Number(g.value); inp.max = '2'; } else inp.disabled = true; ob.disabled = !L.enabled; setOnOff(ob, !!(live.on && !liveMuted)); if (live.on && live.an) { live.an.getFloatTimeDomainData(live.buf); let q = 0; for (const x of live.buf) q += x * x; lvl = Math.min(1, Math.sqrt(q / live.buf.length) * 4); } }
       else { const st = stems.get(Number(id)); val = ceil[id] ?? 1; lvl = st ? st.level : 0; setOnOff(ob, desired.has(Number(id))); }
       if (document.activeElement !== inp && val != null) inp.value = val;
       mm.style.height = Math.round(Math.min(1, lvl) * 100) + '%'; mm.style.background = lvl > 0.8 ? '#e0655a' : '#5fd39a';
@@ -577,7 +577,7 @@
   // the gear opens device, level and monitoring. Audio: input -> level -> sends into box A / B (+ optional dry into the compressor).
   const live = { on: false, starting: false, stream: null, src: null, trim: null, an: null, sends: {}, dry: null, buf: null };
   const LS = 'resonance.livein';
-  const L = Object.assign({ dev: '', ch: 'auto', gain: 1, a: true, b: false, dry: false, clean: false, open: false }, (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch { return {}; } })());
+  const L = Object.assign({ enabled: true, dev: '', ch: 'auto', gain: 1, a: true, b: false, dry: false, clean: false, open: false }, (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch { return {}; } })());
   const keepLive = () => { try { localStorage.setItem(LS, JSON.stringify(L)); } catch { /* storage unavailable */ } };
   let liveMsg = '', liveErr = false, liveDevs = [];
   function liveNote(t, err) { liveMsg = t; liveErr = !!err; const n = $('#liveNote'); if (n) { n.textContent = t; n.classList.toggle('err', !!err); } }
@@ -585,7 +585,7 @@
   function liveRoute() {
     for (const k of ['a', 'b']) document.querySelectorAll(`.fxbtn.livefx[data-slot="${k}"]`).forEach((b) => b.classList.toggle('on', !!L[k]));
     const gv = $('#liveGv'); if (gv) gv.textContent = Math.round(L.gain * 100) + '%';
-    const b = $('#liveOn'); if (b) { b.dataset.state = live.on && !liveMuted ? 'playing' : live.starting ? 'starting' : 'off'; b.querySelector('.st').textContent = live.on ? (liveMuted ? 'muted' : 'live') : live.starting ? 'starting' : ''; const nm = b.querySelector('.name'); if (nm) nm.textContent = live.starting ? 'STARTING…' : live.on && !liveMuted ? 'MUTE' : 'UNMUTE'; b.title = live.on ? (liveMuted ? 'Unmute the live input' : 'Mute the live input (it stays open)') : 'Open the live input (microphone, 3.5 mm or interface) and unmute it. Choose the input in Configure, Sound Check A.'; }
+    const b = $('#liveOn'); if (b) { b.dataset.state = live.on && !liveMuted ? 'playing' : live.starting ? 'starting' : 'off'; b.querySelector('.st').textContent = live.on ? (liveMuted ? 'muted' : 'live') : live.starting ? 'starting' : ''; const nm = b.querySelector('.name'); if (nm) nm.textContent = !L.enabled ? 'DISABLED' : live.starting ? 'STARTING…' : live.on && !liveMuted ? 'MUTE' : 'UNMUTE'; b.disabled = !L.enabled; if (!L.enabled) b.title = 'The live input is disabled. Enable it in Configure, Sound Check A.'; b.title = live.on ? (liveMuted ? 'Unmute the live input' : 'Mute the live input (it stays open)') : 'Open the live input (microphone, 3.5 mm or interface) and unmute it. Choose the input in Configure, Sound Check A.'; }
     if (!live.on) return;
     const now = ctx.currentTime;
     for (const k of ['a', 'b']) live.sends[k].gain.setTargetAtTime(L[k] ? 1 : 0, now, 0.03);
@@ -622,6 +622,7 @@
     liveRoute();
   }
   async function liveStart() {
+    if (!L.enabled) { liveNote('The live input is disabled. Enable it in Configure, Sound Check A.', true); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { liveNote('This page cannot use the microphone. Open it as http://localhost:… on this Mac (not the network address).', true); openLive(true); return; }
     if (!ctx) { liveNote('Start the engine first.', true); openLive(true); return; }
     liveStop(); live.starting = true; liveRoute();
@@ -652,6 +653,7 @@
     const wrap = document.createElement('div');
     wrap.innerHTML = `<div class="stemrow liverow" style="--c:#5fd39a"><button class="stem" id="liveOn" type="button" data-state="off" style="--c:#5fd39a" title="Start / stop the Mac's microphone, 3.5 mm input or audio interface"><span class="dot"></span><span class="name">Live input</span><span class="role" id="liveRole">mic · line in</span><span class="st"></span></button><span class="fxbtns"></span><button class="livegear" id="liveGear" type="button" aria-expanded="false" title="Input device, level and monitoring">⚙</button></div>
       <div id="liveDetail" hidden>
+        <label class="fxchk" title="Off: the live input is closed and cannot be started from Perform."><input type="checkbox" id="liveEnable"><span>Live input enabled</span></label>
         <label><span class="label">Input device</span><select id="liveDev" aria-label="Audio input device"><option value="">Default input</option></select></label>
         <label><span class="label">Channels</span><select id="liveCh" aria-label="Which input channel to use"><option value="auto">Stereo, or mono copied to both sides</option><option value="left">Left input only, copied to both sides</option><option value="right">Right input only, copied to both sides</option></select></label>
         <label><span class="label">Level <span id="liveGv"></span></span><input id="liveGain" type="range" min="0" max="2" step="0.01"></label>
@@ -677,6 +679,8 @@
     $('#liveDry').addEventListener('change', (e) => { L.dry = e.target.checked; keepLive(); liveRoute(); });
     $('#liveClean').addEventListener('change', (e) => { L.clean = e.target.checked; keepLive(); if (live.on) liveStart(); });
     $('#liveCh').addEventListener('change', (e) => { L.ch = e.target.value; keepLive(); if (live.on) liveStart(); });
+    $('#liveEnable').checked = L.enabled;
+    $('#liveEnable').addEventListener('change', (e) => { L.enabled = e.target.checked; keepLive(); if (!L.enabled && (live.on || live.starting)) liveStop(); else liveRoute(); liveNote(L.enabled ? 'Live input enabled. Press UNMUTE on Perform to start it.' : 'Live input disabled.'); });
     listInputs();
     $('#liveDev').addEventListener('change', (e) => { L.dev = e.target.value; keepLive(); if (live.on) liveStart(); else listInputs(); });
     openLive(L.open); liveNote(liveMsg || 'Use headphones with the built-in microphone, or the speakers will feed back into it.', liveErr);
