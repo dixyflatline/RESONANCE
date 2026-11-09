@@ -350,8 +350,19 @@ function handle(req, res) {
     res.writeHead(405); return res.end('Method not allowed');
   }
   if (p === '/api/setlists' || p.startsWith('/api/setlists/')) { // set lists: a text file (setlists/<name>.txt) of fingerprint ids, one per line, in playing order. Operator only.
-    if (!admin || req.method !== 'GET') { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
+    if (!admin || (req.method !== 'GET' && req.method !== 'PUT') || (req.method === 'PUT' && !sameOrigin(req))) { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
     const dir = path.join(ROOT, 'setlists'), name = p.split('/')[3];
+    if (req.method === 'PUT') { /* save a set list: {ids: [fingerprint ids in playing order]} */
+      if (!name || !/^[a-z0-9-]{1,48}$/.test(name)) { res.writeHead(400); return res.end('bad name'); }
+      let body = ''; req.on('data', (c) => { body += c; if (body.length > 2e4) req.destroy(); });
+      req.on('end', () => {
+        let ids; try { ids = JSON.parse(body).ids; } catch { ids = null; }
+        if (!Array.isArray(ids) || ids.length > 200 || !ids.every((x) => typeof x === 'string' && /^[a-z0-9-]{1,64}$/.test(x))) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'ids must be a list of fingerprint ids' })); }
+        try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name + '.txt'), `# set list: fingerprint ids in playing order\n${ids.join('\n')}\n`); } catch (e) { res.writeHead(500); return res.end(String(e.message)); }
+        log(`set list saved: ${name} (${ids.length} songs)`); json(res, { ok: true, name, count: ids.length });
+      });
+      return;
+    }
     if (!name) { let names = []; try { names = fs.readdirSync(dir).filter((f) => /^[a-z0-9-]{1,48}\.txt$/.test(f)).map((f) => f.slice(0, -4)).sort(); } catch {} return json(res, { setlists: names }); }
     if (!/^[a-z0-9-]{1,48}$/.test(name)) { res.writeHead(400); return res.end('bad name'); }
     let text; try { text = fs.readFileSync(path.join(dir, name + '.txt'), 'utf8'); } catch { res.writeHead(404); return res.end('Not found'); }

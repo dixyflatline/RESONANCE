@@ -171,76 +171,47 @@
   #liveDetail { display:flex; flex-direction:column; gap:10px; padding:10px 12px; margin:-2px 0 4px; border:1px solid var(--line); border-radius:10px; background:#0e1224; } #liveDetail[hidden] { display:none; }
   #liveIn { border-top:1px solid var(--line); padding-top:14px; } .livemeter { height:6px; background:#161c36; border-radius:3px; overflow:hidden; } .livemeter i { display:block; height:100%; width:0; background:#5fd39a; transition:width .08s; } .liveroutes { display:flex; flex-direction:column; gap:6px; } #liveOn[aria-pressed=true] { background:#27406e; border-color:#3d5f9c; } #liveNote.err { color:#ffb4a8; }
   @media (max-width: 1000px) { body { grid-template-columns:1fr; grid-template-rows:auto auto 60vh; height:auto; } #fxpanel { border-right:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); } }
+  body { grid-template-rows:48px minmax(0,1fr); }
+  aside, #fxpanel, main { grid-row:2; min-height:0; }
+  #topbar { grid-column:1 / -1; grid-row:1; display:flex; align-items:center; gap:22px; padding:0 16px; border-bottom:1px solid var(--line); background:#0e1224; z-index:60; }
+  #topbar .brand { font-weight:700; letter-spacing:.28em; font-size:14px; } .tabs { display:flex; gap:4px; align-items:flex-end; height:100%; }
+  .tab { padding:9px 22px; border-radius:10px 10px 0 0; color:#a3abd1; font-weight:500; cursor:pointer; border:1px solid transparent; border-bottom:0; margin-bottom:-1px; } .tab:hover { color:#fff; } .tab.on { background:#151b3a; color:#fff; font-weight:600; border-color:var(--line); }
+  #topbar .pill { margin:0; } #mixerBtn { display:none; } body[data-tab="perform"] #mixerBtn { display:inline-flex; }
+  #cfg { position:fixed; left:0; right:0; top:48px; bottom:0; z-index:50; background:var(--bg); overflow:auto; padding:14px 16px 24px; display:none; } body[data-tab="configure"] #cfg { display:block; }
+  .cfgcols { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px; align-items:start; } .cfgcol { display:flex; flex-direction:column; gap:14px; min-width:0; }
+  #cfg .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:10px; min-width:0; }
+  #cfg .bt { font-weight:700; font-size:13px; display:flex; align-items:center; gap:8px; } #cfg .bs { margin-left:auto; display:flex; gap:6px; align-items:center; } #cfg .bn { color:var(--muted); font-size:12px; } #cfg .bs2 { display:flex; gap:6px; }
+  #cfg #kits, #cfg #fps { position:static; inset:auto; background:none; backdrop-filter:none; padding:0; display:block; z-index:auto; }
+  #cfg .sheet { width:100%; max-height:none; border:0; border-radius:0; background:transparent; overflow:visible; } #cfg .sheet > header { padding:0 0 8px; border:0; } #kitsClose, #fpClose { display:none; } #cfg .sheet > footer { padding:8px 0 0; }
+  #cfg section { margin:0; } #cfg #xmlBox { margin:0; }
+  #slEdRows { display:flex; flex-direction:column; gap:4px; } .slr { display:flex; align-items:center; gap:8px; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:#0f1322; } .slr .n { color:var(--muted); width:22px; } .slr .t { flex:1; } .slr .t small { color:var(--muted); } .slr button { padding:1px 7px; font-size:12px; }
+  #people { top:48px; z-index:50; background:var(--bg); backdrop-filter:none; } #people .sheet { width:min(1100px,100%); } #pplClose { display:none; }
 #bpmRow{display:flex;align-items:center;gap:4px}#bpmRow input{flex:1;min-width:0}#bpmRow button{width:40px;padding:6px 0;font-size:20px;line-height:1}#bpmNow{font-size:26px;margin-left:6px;vertical-align:middle}#bpmTgt{margin-left:8px}
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
 </head>
-<body>
+<body data-tab="perform">
 <div id="scrim" hidden></div>
 <nav id="drawer" aria-label="Menu" aria-hidden="true">
   <div class="row"><h1>MENU</h1><button id="menuClose" aria-label="Close menu">✕</button></div>
-  <section><div class="label dh">Sample pack</div>
-    <button id="packBtn" title="Browse and switch sample packs"><span class="label">Sample pack</span><b id="packName">–</b><span class="go">Browse packs…</span></button>
-    <div id="packStatus"></div>
-  </section>
-  <section><div class="label dh">Daqian 大千 · join from a phone</div>
-    <div id="urls"></div>
-    <div id="qr" title="Scan with a phone camera" style="background:#fff;padding:8px;border-radius:8px;width:150px;margin-top:8px"></div>
-    <div class="label" id="qrhint" style="margin-top:4px;font-size:11px;opacity:.7">Scan to join. Phone must be on the same Wi-Fi.</div>
-  </section>
-  <section><div class="label dh">Tables · printed QR cards</div>
-    <div id="tableTiles" style="display:flex;gap:8px;margin-top:2px">
-      <a href="/table-qr/Resonance-table-1.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#e0655a" title="Table 1: open the card to print">1</a><a href="/table-qr/Resonance-table-2.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#e8a33d" title="Table 2: open the card to print">2</a><a href="/table-qr/Resonance-table-3.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#5fd39a" title="Table 3: open the card to print">3</a><a href="/table-qr/Resonance-table-4.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#7aa2ff" title="Table 4: open the card to print">4</a><a href="/table-qr/Resonance-table-5.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#b48cff" title="Table 5: open the card to print">5</a>
-    </div>
-    <div class="label" style="margin-top:6px;font-size:11px;opacity:.7">One permanent QR per table (play.01melody.com/?table=N). Print and laminate once.</div>
-    <a href="/poster.pdf" target="_blank" rel="noopener" style="color:var(--accent);font-size:13px">Open poster PDF ↗</a>
-  </section>
-  <section><div class="label dh">Fangzhang 方丈 · server</div>
-  <div id="srvBig" class="ok"><i></i><div><b id="srvState">Checking…</b><div id="srvDetail" class="muted"></div></div></div>
-  <div id="srv"><span id="srvInfo">…</span><button id="restartBtn" title="Stops and starts the server (needs npm start)">Restart server</button></div>
-  <a href="/rehearsal" target="_blank" rel="noopener" style="color:var(--accent);font-size:13px" title="Simulated audience and a live monitor. Works only on the machine that runs the server.">Rehearsal: simulated audience &amp; monitor ↗</a>
-  </section>
 </nav>
 <div id="toasts" aria-live="polite"></div>
 <div id="srvBanner" hidden role="alert"></div>
+<header id="topbar">
+  <div class="brand">RESONANCE</div>
+  <nav class="tabs"><a class="tab" data-tab="configure">Configure</a><a class="tab on" data-tab="perform">Perform</a><a class="tab" data-tab="people">People</a></nav>
+  <span style="flex:1"></span>
+  <button id="mixerBtn" class="pill" type="button" title="Mixer: faders override the audience on each instrument">Mixer</button>
+  <span style="display:flex;gap:8px;align-items:center"><span id="onAirPill" class="pill onair" hidden title="The audio engine is live"><i></i><span>● ON AIR</span></span><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button></span>
+  <button id="menuBtn" hidden aria-label="Menu">☰</button><button id="peopleBtn" hidden type="button">People</button>
+</header>
 <aside>
-  <div class="row"><h1>RESONANCE<small>Dantian 丹田 · audio engine, plays on this machine</small></h1><span style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none"><span id="onAirPill" class="pill onair" hidden title="The audio engine is live"><i></i><span>● ON AIR</span></span><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button><span style="display:flex;gap:5px"><button id="mixerBtn" class="pill" type="button" title="Mixer: faders override the audience on each instrument">Mixer</button><button id="peopleBtn" class="pill" type="button" title="Who is in the room, where they sit, what they are playing">People</button></span></span><button id="menuBtn" aria-label="Menu" title="Packs, join QR, server">☰</button></div>
   <div id="alert" hidden></div>
   <div id="updateBar" hidden><span>The app was updated on the server.</span><button id="reloadBtn">Reload page</button></div>
 
   <div class="row"><span class="label">Position (bar.beat)</span><span><span id="conn" class="bad">connecting…</span> · <span id="clients">0</span> phones</span></div>
   <div class="row"><span id="pos">–.–</span><span id="tempo" class="label"></span></div>
   <div id="songHint" class="label" style="margin:2px 0 6px"></div>
-  <div id="xmlBox">
-    <span class="label">Chord chart (MusicXML)</span>
-    <div class="grid2"><button id="xmlPick" type="button" title="Pick a .musicxml, .xml or .mxl file with chord symbols from this computer or a synced drive folder">Choose file…</button><button id="xmlReset" type="button" title="Go back to the built-in progression">Built-in progression</button></div>
-    <input id="xmlFile" type="file" accept=".musicxml,.xml,.mxl" hidden>
-    <div class="grid2">
-      <label><span class="label">File symbols are</span><select id="xmlRead"><option value="auto">Auto (follow the file)</option><option value="bb">Written for B♭ (−2)</option><option value="concert">Concert pitch</option></select></label>
-      <label><span class="label">Chords per bar</span><select id="xmlGrain"><option value="half">Show as written</option><option value="bar">Show one per bar</option></select></label>
-    </div>
-    <div id="xmlInfo" class="muted" style="font-size:12px">Using the built-in progression.</div>
-  </div>
-  <label><span class="label">Chord display for</span>
-    <select id="chordInst" title="Changes only what is written on screen, not the audio"><option value="0">Concert pitch (C instruments, keys, voice)</option><option value="2">B♭ instruments: trumpet, clarinet, tenor sax (+2)</option></select></label>
-  <div class="grid2">
-    <label><span class="label">Quantize</span>
-      <select id="quantize"><option value="beat">Beat</option><option value="half">Half bar</option><option value="bar">Bar</option></select></label>
-    <label><span class="label">Key</span><select id="key"></select></label>
-  </div>
-  <div><span class="label">BPM now</span> <b id="bpmNow">50</b><span id="bpmTgt" class="label" hidden> → target <b id="bpmVal" style="color:var(--text)">50</b></span><span hidden><b id="bpmValHold"></b></span><div id="bpmRow"><button id="bpmDn" type="button" title="1 BPM slower (Shift: 5)">−</button><input id="bpm" type="range" min="20" max="240" step="1" value="50" title="Release to apply: the tempo glides to the new BPM in small steps"><button id="bpmUp" type="button" title="1 BPM faster (Shift: 5)">+</button></div></div>
-  <div id="timeRow" class="grid2" title="Meter and feel. 6/8 counts eighths and keeps a bar as long as a 4/4 bar. Half time and double time halve or double the tempo. The generated stems are rendered again."><label><span class="label">Meter</span><select id="meter"><option value="4/4" selected>4/4</option><option value="3/4">3/4</option><option value="6/8">6/8</option></select></label><label><span class="label">Feel</span><select id="feel"><option value="0.5">Half time</option><option value="1" selected>Normal</option><option value="2">Double time</option></select></label></div>
-  <button id="applyBpm" hidden style="display:none" title="Re-renders the generated stems at the new BPM and swaps them in on the next bar">Apply BPM</button>
-  <div class="grid2">
-    <label><span class="label">Progression runs</span>
-      <select id="runs"><option value="0" selected>Endless</option><option value="1">1</option><option value="8">8</option><option value="16">16</option><option value="32">32</option><option value="64">64</option></select></label>
-    <div style="display:flex;flex-direction:column;justify-content:flex-end"><button id="restartRun" title="Start counting runs from now" style="padding:8px;font-size:13px">Restart run count</button></div>
-  </div>
-  <div id="runInfo" class="muted" style="font-size:12px"></div>
-  <div class="grid2" id="lushRow" title="Pad and Atmos: thick drifting unison + chorus. Reverb: damped stereo hall (small room for Drone, Sub, Pulse). Switching re-renders the generated stems.">
-    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lushVoices" checked><span>Lush voices</span></label>
-    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lushVerb" checked><span>Lush reverb</span></label>
-  </div>
   <div>
     <div class="label" style="margin-bottom:6px">Stems (click to toggle · small square = complexity · cutoff · volume pad)</div>
     <div id="stems"></div>
@@ -311,14 +282,55 @@
     <div id="progress"></div>
   </div>
 </main>
-<div id="people" hidden>
-  <div class="sheet" role="dialog" aria-label="People">
-    <header><h2>People<small>Everyone in the room right now. Find flashes and buzzes that phone so you can spot who it is.</small></h2><button id="pplClose" type="button">Close</button></header>
-    <div id="pplSum"></div>
-    <div id="pplRows"></div>
+<section id="cfg" aria-label="Configure">
+  <div class="cfgcols">
+    <div class="cfgcol">
+      <div class="box"><div class="bt">Step I · Song</div>
+        <div id="songNote" class="bn">Choose a MusicXML file, or use the built-in progression. A file fills Key, Meter and Tempo; you can still change them. The progression runs endlessly; the gong ends the show.</div>
+  <div id="xmlBox">
+    <span class="label">Chord chart (MusicXML)</span>
+    <div class="grid2"><button id="xmlPick" type="button" title="Pick a .musicxml, .xml or .mxl file with chord symbols from this computer or a synced drive folder">Choose file…</button><button id="xmlReset" type="button" title="Go back to the built-in progression">Built-in progression</button></div>
+    <input id="xmlFile" type="file" accept=".musicxml,.xml,.mxl" hidden>
+    <div class="grid2">
+      <label><span class="label">File symbols are</span><select id="xmlRead"><option value="auto">Auto (follow the file)</option><option value="bb">Written for B♭ (−2)</option><option value="concert">Concert pitch</option></select></label>
+      <label><span class="label">Chords per bar</span><select id="xmlGrain"><option value="half">Show as written</option><option value="bar">Show one per bar</option></select></label>
+    </div>
+    <div id="xmlInfo" class="muted" style="font-size:12px">Using the built-in progression.</div>
   </div>
-</div>
-<div id="kits" hidden>
+  <label><span class="label">Chord display for</span>
+    <select id="chordInst" title="Changes only what is written on screen, not the audio"><option value="0">Concert pitch (C instruments, keys, voice)</option><option value="2">B♭ instruments: trumpet, clarinet, tenor sax (+2)</option></select></label>
+  <div class="grid2">
+    <label><span class="label">Quantize</span>
+      <select id="quantize"><option value="beat">Beat</option><option value="half">Half bar</option><option value="bar">Bar</option></select></label>
+    <label><span class="label">Key</span><select id="key"></select></label>
+  </div>
+  <div><span class="label">BPM now</span> <b id="bpmNow">50</b><span id="bpmTgt" class="label" hidden> → target <b id="bpmVal" style="color:var(--text)">50</b></span><span hidden><b id="bpmValHold"></b></span><div id="bpmRow"><button id="bpmDn" type="button" title="1 BPM slower (Shift: 5)">−</button><input id="bpm" type="range" min="20" max="240" step="1" value="50" title="Release to apply: the tempo glides to the new BPM in small steps"><button id="bpmUp" type="button" title="1 BPM faster (Shift: 5)">+</button></div></div>
+  <div id="timeRow" class="grid2" title="Meter and feel. 6/8 counts eighths and keeps a bar as long as a 4/4 bar. Half time and double time halve or double the tempo. The generated stems are rendered again."><label><span class="label">Meter</span><select id="meter"><option value="4/4" selected>4/4</option><option value="3/4">3/4</option><option value="6/8">6/8</option></select></label><label><span class="label">Feel</span><select id="feel"><option value="0.5">Half time</option><option value="1" selected>Normal</option><option value="2">Double time</option></select></label></div>
+  <button id="applyBpm" hidden style="display:none" title="Re-renders the generated stems at the new BPM and swaps them in on the next bar">Apply BPM</button>
+  <div class="grid2">
+    <label><span class="label">Progression runs</span>
+      <select id="runs"><option value="0" selected>Endless</option><option value="1">1</option><option value="8">8</option><option value="16">16</option><option value="32">32</option><option value="64">64</option></select></label>
+    <div style="display:flex;flex-direction:column;justify-content:flex-end"><button id="restartRun" title="Start counting runs from now" style="padding:8px;font-size:13px">Restart run count</button></div>
+  </div>
+  <div id="runInfo" class="muted" style="font-size:12px"></div>
+  <div class="grid2" id="lushRow" title="Pad and Atmos: thick drifting unison + chorus. Reverb: damped stereo hall (small room for Drone, Sub, Pulse). Switching re-renders the generated stems.">
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lushVoices" checked><span>Lush voices</span></label>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lushVerb" checked><span>Lush reverb</span></label>
+  </div>
+      </div>
+      <div class="box"><div class="bt">Step IV · Set list<span class="bs"><select id="slEdSel" title="Set lists are text files in setlists/"></select><button id="slEdNew" type="button">New…</button><button id="slEdSave" type="button">Save</button></span></div>
+        <div id="slEdRows"></div>
+        <div class="bs2"><select id="slEdAdd"></select><button id="slEdAddBtn" type="button">Add song</button></div>
+        <div class="bn">A set list is a text file ordering fingerprints. Perform shows only the names.</div>
+      </div>
+    </div>
+    <div class="cfgcol">
+      <div class="box"><div class="bt">Step II · Kit, instruments and templates</div>
+  <section><div class="label dh">Sample pack</div>
+    <button id="packBtn" title="Browse and switch sample packs"><span class="label">Sample pack</span><b id="packName">–</b><span class="go">Browse packs…</span></button>
+    <div id="packStatus"></div>
+  </section>
+<div id="kits">
   <div class="sheet" role="dialog" aria-label="Kit, templates and favorites">
     <header>
       <h2>Kit · Templates · Favorites<small>A kit is the sound of Chords, Bass, Arp, Melody A and Melody B. A template decides the notes. Save a combination as a favorite. The Melodic and Rhythmic stems fade out first, then the new ones are ready; Core synth and the nature samples keep playing.</small></h2>
@@ -328,7 +340,11 @@
     <footer><span>Kits are files in <code>soundkits/</code>, favorites in <code>favorites/</code>; commit the ones you trust.</span><button id="kitsRescan">Refresh</button></footer>
   </div>
 </div>
-<div id="fps" hidden>
+      </div>
+    </div>
+    <div class="cfgcol">
+      <div class="box"><div class="bt">Step III · Fingerprint (whole engine state)</div>
+<div id="fps">
   <div class="sheet" role="dialog" aria-label="Fingerprints">
     <header>
       <h2>Fingerprints<small>A fingerprint is a saved, proven state: sounds, templates, key, tempo, seeds and settings, with the rendered audio. Loading a proven one renders nothing. Stop all instruments before loading.</small></h2>
@@ -336,6 +352,40 @@
     </header>
     <div id="fpBody"></div>
     <footer><span>Recipes are text files in <code>fingerprints/</code> (commit them); the audio is in <code>fingerprints/audio/</code> (not in git: back it up).</span></footer>
+  </div>
+</div>
+      </div>
+      <div class="box"><div class="bt">Sound Check A · Live instrument</div>
+        <div class="bn">Start and stop the live input from the Live input row on Perform. Input, channel, level and noise clean-up are here.</div>
+        <div id="scA"></div>
+      </div>
+      <div class="box"><div class="bt">Sound Check B · Server</div>
+  <section><div class="label dh">Daqian 大千 · join from a phone</div>
+    <div id="urls"></div>
+    <div id="qr" title="Scan with a phone camera" style="background:#fff;padding:8px;border-radius:8px;width:150px;margin-top:8px"></div>
+    <div class="label" id="qrhint" style="margin-top:4px;font-size:11px;opacity:.7">Scan to join. Phone must be on the same Wi-Fi.</div>
+  </section>
+  <section><div class="label dh">Tables · printed QR cards</div>
+    <div id="tableTiles" style="display:flex;gap:8px;margin-top:2px">
+      <a href="/table-qr/Resonance-table-1.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#e0655a" title="Table 1: open the card to print">1</a><a href="/table-qr/Resonance-table-2.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#e8a33d" title="Table 2: open the card to print">2</a><a href="/table-qr/Resonance-table-3.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#5fd39a" title="Table 3: open the card to print">3</a><a href="/table-qr/Resonance-table-4.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#7aa2ff" title="Table 4: open the card to print">4</a><a href="/table-qr/Resonance-table-5.pdf" target="_blank" rel="noopener" class="ttile" style="--c:#b48cff" title="Table 5: open the card to print">5</a>
+    </div>
+    <div class="label" style="margin-top:6px;font-size:11px;opacity:.7">One permanent QR per table (play.01melody.com/?table=N). Print and laminate once.</div>
+    <a href="/poster.pdf" target="_blank" rel="noopener" style="color:var(--accent);font-size:13px">Open poster PDF ↗</a>
+  </section>
+  <section><div class="label dh">Fangzhang 方丈 · server</div>
+  <div id="srvBig" class="ok"><i></i><div><b id="srvState">Checking…</b><div id="srvDetail" class="muted"></div></div></div>
+  <div id="srv"><span id="srvInfo">…</span><button id="restartBtn" title="Stops and starts the server (needs npm start)">Restart server</button></div>
+  <a href="/rehearsal" target="_blank" rel="noopener" style="color:var(--accent);font-size:13px" title="Simulated audience and a live monitor. Works only on the machine that runs the server.">Rehearsal: simulated audience &amp; monitor ↗</a>
+  </section>
+      </div>
+    </div>
+  </div>
+</section>
+<div id="people" hidden>
+  <div class="sheet" role="dialog" aria-label="People">
+    <header><h2>People<small>Everyone in the room right now. Find flashes and buzzes that phone so you can spot who it is.</small></h2><button id="pplClose" type="button">Close</button></header>
+    <div id="pplSum"></div>
+    <div id="pplRows"></div>
   </div>
 </div>
 <div id="packs" hidden>

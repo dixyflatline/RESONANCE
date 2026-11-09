@@ -257,9 +257,8 @@
     }).join('') : '<div style="color:var(--muted);padding:14px">Nobody has joined yet.</div>';
   }
   const openPeople = () => { $('#people').hidden = false; send({ type: 'watchPeople', on: true }); renderPeople(); };
-  const closePeople = () => { $('#people').hidden = true; send({ type: 'watchPeople', on: false }); };
+  const closePeople = () => { if ($('#people').hidden) return; $('#people').hidden = true; send({ type: 'watchPeople', on: false }); };
   $('#peopleBtn').addEventListener('click', openPeople); $('#pplClose').addEventListener('click', closePeople);
-  $('#people').addEventListener('pointerdown', (e) => { if (e.target === $('#people')) closePeople(); });
   $('#pplRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-find]'); if (b) { send({ type: 'find', cid: b.dataset.find }); b.textContent = 'Sent'; setTimeout(() => { b.textContent = 'Find'; }, 1500); } });
   /* Mixer: one fader per instrument (the stem's volume, the same value the phones' volume bar sets). Moving a fader takes the track from the audience (OVR); OVR off hands it back. */
   let mixKey = '';
@@ -298,6 +297,43 @@
   $('#mixGroups').addEventListener('click', (e) => { const b = e.target.closest('.ovr'); if (!b) return; const n = Number(b.closest('.ms').dataset.id); if (ovr.has(n)) ovr.delete(n); else ovr.add(n); b.classList.toggle('on', ovr.has(n)); });
   $('#mixerBtn').addEventListener('click', () => { const m = $('#mixer'); m.hidden = !m.hidden; mixerSync(); });
   $('#mixClose').addEventListener('click', () => { $('#mixer').hidden = true; });
+  /* Tabs: Configure (set up the show), Perform (play it), People (the room). Perform stays underneath the others, so the audio and the picture never stop. */
+  function showTab(t) {
+    if (!['configure', 'perform', 'people'].includes(t)) t = 'perform';
+    document.body.dataset.tab = t;
+    document.querySelectorAll('#topbar .tab').forEach((a) => a.classList.toggle('on', a.dataset.tab === t));
+    if (t === 'people') openPeople(); else closePeople();
+    if (t === 'configure') { try { loadKits(); } catch { /* the sheet shows its own error */ } try { fpSheet(); } catch { /* same */ } slEdLoadList(); }
+    if (t === 'perform') mixerSync();
+  }
+  document.querySelectorAll('#topbar .tab').forEach((a) => a.addEventListener('click', () => showTab(a.dataset.tab)));
+  /* Step IV: edit a set list (order, remove, add) and save it as setlists/<name>.txt */
+  const slEd = { name: '', items: [], fps: [] };
+  const slEsc = (x) => String(x).replace(/[<>&"]/g, '');
+  async function slEdLoadList() {
+    try {
+      const [a, b] = await Promise.all([fpFetchJson('/api/setlists'), fpFetchJson('/api/fingerprints')]);
+      slEd.fps = b.fingerprints || [];
+      const sel = $('#slEdSel'), cur = slEd.name || tonight.name || '';
+      sel.innerHTML = a.setlists.map((n) => `<option value="${n}">${n}</option>`).join('') + (cur && !a.setlists.includes(cur) ? `<option value="${slEsc(cur)}">${slEsc(cur)} (new)</option>` : '');
+      if (cur) sel.value = cur; if (sel.value && sel.value !== slEd.name) await slEdOpen(sel.value); else slEdRender();
+      $('#slEdAdd').innerHTML = slEd.fps.map((f) => `<option value="${slEsc(f.id)}">${slEsc(f.name || f.id)}</option>`).join('');
+    } catch (e) { $('#slEdRows').innerHTML = `<div class="bn">Set lists unavailable: ${slEsc(e.message)}. Restart the server.</div>`; }
+  }
+  async function slEdOpen(name) { try { const d = await fpFetchJson(`/api/setlists/${name}`); slEd.name = name; slEd.items = d.items.map((x) => ({ id: x.id, name: x.name, ok: x.ok })); } catch { slEd.name = name; slEd.items = []; } slEdRender(); }
+  function slEdRender() {
+    const rows = slEd.items;
+    $('#slEdRows').innerHTML = rows.length ? rows.map((x, i) => `<div class="slr" data-i="${i}"><span class="n">${i + 1}.</span><span class="t">${slEsc(x.name)}${x.ok ? '' : ' <small>(missing fingerprint)</small>'}</span><button type="button" data-a="up" title="Earlier">▲</button><button type="button" data-a="dn" title="Later">▼</button><button type="button" data-a="rm" title="Remove">✕</button></div>`).join('') : '<div class="bn">Empty. Add songs below, then Save.</div>';
+  }
+  $('#slEdRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-a]'); if (!b) return; const i = Number(b.closest('.slr').dataset.i), a = b.dataset.a, L2 = slEd.items; if (a === 'rm') L2.splice(i, 1); else if (a === 'up' && i > 0) [L2[i - 1], L2[i]] = [L2[i], L2[i - 1]]; else if (a === 'dn' && i < L2.length - 1) [L2[i + 1], L2[i]] = [L2[i], L2[i + 1]]; slEdRender(); });
+  $('#slEdSel').addEventListener('change', (e) => slEdOpen(e.target.value));
+  $('#slEdAddBtn').addEventListener('click', () => { const id = $('#slEdAdd').value, f = slEd.fps.find((x) => x.id === id); if (f) { slEd.items.push({ id: f.id, name: f.name || f.id, ok: true }); slEdRender(); } });
+  $('#slEdNew').addEventListener('click', () => { const n = (prompt('Name for the new set list (letters, digits and dashes):') || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48); if (!n) return; slEd.name = n; slEd.items = []; const sel = $('#slEdSel'); if (![...sel.options].some((o) => o.value === n)) sel.insertAdjacentHTML('beforeend', `<option value="${n}">${n} (new)</option>`); sel.value = n; slEdRender(); });
+  $('#slEdSave').addEventListener('click', async () => {
+    if (!slEd.name) { toast('tonight', 'err', 'Pick or create a set list first.'); return; }
+    try { await fpFetchJson(`/api/setlists/${slEd.name}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: slEd.items.map((x) => x.id) }) }); toast('tonight', 'ok', `Set list "${slEd.name}" saved (${slEd.items.length} songs).`, 4000); if (tonight.name === slEd.name || !tonight.items.length) { await loadSetlist(slEd.name); const s2 = $('#slSel'); if (s2 && ![...s2.options].some((o) => o.value === slEd.name)) s2.insertAdjacentHTML('beforeend', `<option value="${slEd.name}">${slEd.name}</option>`); if (s2) s2.value = slEd.name; } }
+    catch (e) { toast('tonight', 'err', `Could not save: ${e.message}`, 8000); }
+  });
   function onState(s) {
     showHolders(s.locks);
     if (typeof s.gate === 'boolean') { gateOpen = s.gate; showGate(s.clients); }
@@ -533,7 +569,7 @@
     live.on = true; live.starting = false;
     liveRoute(); await listInputs(); /* (device names appear once the permission is given) */
   }
-  function openLive(open) { L.open = open; const d = $('#liveDetail'), g = $('#liveGear'); if (d) d.hidden = !open; if (g) g.setAttribute('aria-expanded', String(open)); keepLive(); }
+  function openLive(open) { L.open = open; const d = $('#liveDetail'), g = $('#liveGear'); if (d) d.hidden = false; if (g) g.setAttribute('aria-expanded', String(open)); keepLive(); }
   function mountLiveRow() { /* (called each time the instrument list is rebuilt) */
     const host = $('#stems'); if (!host) return;
     const wrap = document.createElement('div');
@@ -549,6 +585,7 @@
         <div class="fxhint">If the whole mix turns mono or dull when this starts, Bluetooth headphones have probably switched to headset mode: use wired or built-in output, or pick a different input device.</div>
       </div>`;
     while (wrap.lastChild) host.insertBefore(wrap.lastChild, host.firstChild);
+    { const a = $('#scA'), nd = host.querySelector('#liveDetail'); if (a && nd) { a.querySelectorAll('#liveDetail').forEach((o) => o.remove()); a.appendChild(nd); } } /* Sound Check A on the Configure page */
     const fb = host.querySelector('.liverow .fxbtns');
     for (const d of SLOTS) {
       const fx = document.createElement('button'); fx.type = 'button'; fx.className = 'fxbtn livefx'; fx.dataset.slot = d.key; fx.textContent = d.tab;
@@ -556,7 +593,7 @@
       fx.addEventListener('click', () => { L[d.key] = !L[d.key]; keepLive(); liveRoute(); }); fb.appendChild(fx);
     }
     $('#liveOn').addEventListener('click', () => { if (live.on || live.starting) liveStop(); else liveStart(); });
-    $('#liveGear').addEventListener('click', () => openLive(!L.open));
+    $('#liveGear').addEventListener('click', () => { showTab('configure'); });
     $('#liveCh').value = L.ch; $('#liveGain').value = L.gain; $('#liveDry').checked = L.dry; $('#liveClean').checked = L.clean;
     $('#liveGain').addEventListener('input', (e) => { L.gain = Number(e.target.value); keepLive(); liveRoute(); });
     $('#liveDry').addEventListener('change', (e) => { L.dry = e.target.checked; keepLive(); liveRoute(); });
@@ -1550,8 +1587,8 @@
       send({ type: 'kitSave', name, micro: microNow() }); toast('kit', 'ok', `✓ Saved favorite “${name}”`); setTimeout(loadKits, 500);
     });
   }
-  const openKits = () => { $('#kits').hidden = false; loadKits(); };
-  const closeKits = () => { $('#kits').hidden = true; };
+  const openKits = () => { showTab('configure'); };
+  const closeKits = () => {};
 
   // ---------------- Fingerprints: a saved, proven performance state (docs/FINGERPRINTS.md) ----------------
   // The recipe (text) says how to build every stem; the frozen audio (FLAC, checked by SHA-256) means loading it renders nothing.
@@ -1775,7 +1812,7 @@
       catch (err) { toast('fp', 'err', `Could not remove: ${err.message}`); }
       fpSheet();
     };
-    for (const b of body.querySelectorAll('[data-load]')) b.onclick = async () => { b.disabled = true; $('#fps').hidden = true; try { await fpLoad(b.dataset.load); } catch (e) { toast('fp', 'err', `Could not load: ${e.message}`, 12000); } };
+    for (const b of body.querySelectorAll('[data-load]')) b.onclick = async () => { b.disabled = true; try { await fpLoad(b.dataset.load); } catch (e) { toast('fp', 'err', `Could not load: ${e.message}`, 12000); } };
   }
   window.__fp = { sig: fpSigsOf, sigClose: fpSigClose, fp, save: fpSave, load: fpLoad, renderKeyOf, sha256hex, encode: fpEncode, async renderOne(name) { const def = cfg.stems.find((d) => d.name === name); const saved = fp.cache; fp.cache = new Map(); try { return (await loadAll(cfg.tempo, [def]))[0][1]; } finally { fp.cache = saved; } } };
 
@@ -1783,12 +1820,11 @@
   $('#key').innerHTML = ResonanceSynth.KEYS.map((k) => `<option>${k}</option>`).join('');
   $('#packBtn').addEventListener('click', () => { window.closeMenu && window.closeMenu(); openPacks(); });
   $('#packsClose').addEventListener('click', closePacks);
-  $('#fpBtn').addEventListener('click', () => { $('#fps').hidden = false; fpSheet(); }); $('#fpClose').addEventListener('click', () => { $('#fps').hidden = true; }); $('#fps').addEventListener('pointerdown', (ev) => { if (ev.target === $('#fps')) $('#fps').hidden = true; });
+  $('#fpBtn').addEventListener('click', () => { showTab('configure'); });
   $('#kitBtn').addEventListener('click', openKits); $('#kitsClose').addEventListener('click', closeKits); $('#kitsRescan').addEventListener('click', loadKits);
-  $('#kits').addEventListener('pointerdown', (e) => { if (e.target === $('#kits')) closeKits(); });
   $('#packsRescan').addEventListener('click', loadPackList);
   $('#packs').addEventListener('pointerdown', (e) => { if (e.target === $('#packs')) closePacks(); });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#packs').hidden) closePacks(); if (e.key === 'Escape' && !$('#kits').hidden) closeKits(); if (e.key === 'Escape' && !$('#fps').hidden) $('#fps').hidden = true; });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#packs').hidden) closePacks(); if (e.key === 'Escape' && !$('#kits').hidden) closeKits(); });
   $('#startBtn').addEventListener('click', async () => { $('#startBtn').disabled = true; await start(); });
   $('#quantize').addEventListener('change', (e) => { quantize = e.target.value; reportQuantize(); toast('quant', 'ok', `✓ Quantize: ${e.target.selectedOptions[0].textContent}. Taps now land on the next ${quantize === 'bar' ? 'bar line' : quantize === 'half' ? 'half bar' : 'beat'}`); });
   const showFade = () => { $('#fadeInVal').textContent = Number($('#fadeIn').value).toFixed(1) + ' s'; $('#fadeOutVal').textContent = Number($('#fadeOut').value).toFixed(1) + ' s'; };
