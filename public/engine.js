@@ -245,15 +245,19 @@
   }
   /* People view: the room, live. The server sends the list every 2 s while it is open. */
   const TABLE_COL = { 1: '#e0655a', 2: '#e8a33d', 3: '#5fd39a', 4: '#7aa2ff', 5: '#b48cff' };
+  const MOOD_COL = { 'Locked in': '#5fd39a', Excited: '#e0655a', Exploring: '#7aa2ff', Calm: '#b48cff', Listening: '#4a5068' };
   let pplList = [];
   function renderPeople() {
     const now = Date.now(), esc = (x) => String(x).replace(/[<>&"]/g, ''), stemName = (id) => { const d = cfg && cfg.stems && cfg.stems.find((x) => x.id === Number(id)); return d ? d.name : ''; };
     const rows = [...pplList].sort((a, b) => b.busy - a.busy || a.name.localeCompare(b.name));
     const active = rows.filter((p) => now - p.last < 30000).length, tables = new Set(rows.map((p) => p.table).filter((t) => t != null)).size, holding = rows.filter((p) => p.holds && p.holds.length).length;
-    $('#pplSum').innerHTML = [['In the room', rows.length], ['Active in 30 s', active], ['Holding a pad', holding], ['Tables seated', tables]].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('');
+    const wigs = rows.filter((p) => p.wig).map((p) => p.wig).sort((a, b) => a - b), roomT = wigs.length ? wigs[Math.floor(wigs.length / 2)] : null, mc = {};
+    for (const p of rows) if (p.mood && p.mood !== 'Listening') mc[p.mood] = (mc[p.mood] || 0) + 1;
+    const roomM = Object.entries(mc).sort((a, b) => b[1] - a[1])[0];
+    $('#pplSum').innerHTML = [['In the room', rows.length], ['Active in 30 s', active], ['Holding a pad', holding], ['Tables seated', tables], [`Room moves at (song ${cfg ? cfg.tempo : '–'} BPM)`, roomT ? '~' + roomT + ' BPM' : '–'], ['Room mood (a guess)', roomM ? `<span style="color:${MOOD_COL[roomM[0]]}">${roomM[0]}</span>` : 'Quiet']].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('');
     $('#pplRows').innerHTML = rows.length ? rows.map((p) => {
       const col = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#888', tc = TABLE_COL[p.table] || '#555', ago = p.last ? Math.round((now - p.last) / 1000) : null;
-      return `<div class="prow" style="--c:${col}"><span class="pn">${esc(p.name)}<small>joined ${Math.max(0, Math.round((now - p.joined) / 60000))} min ago</small></span><span class="pt">${p.table != null ? `<i style="background:${tc}"></i>Table ${p.table}` : '<span style="color:var(--muted)">no table</span>'}</span><span class="ph">${p.holds && p.holds.length ? 'Playing: ' + p.holds.map(stemName).map(esc).join(', ') : ago != null ? `Last: ${esc(stemName(p.stem) || 'a pad')}, ${ago < 90 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago` : 'Listening'}</span><span class="pb"><em><u style="width:${Math.min(100, p.busy * 4)}%"></u></em>${p.busy}/min</span>${p.sim ? '<span style="width:56px"></span>' : `<button type="button" data-find="${esc(p.cid)}">Find</button>`}</div>`;
+      return `<div class="prow" style="--c:${col}"><span class="pn">${esc(p.name)}<small>joined ${Math.max(0, Math.round((now - p.joined) / 60000))} min ago · <b style="font-weight:400;color:${MOOD_COL[p.mood] || '#888'}">${esc(p.mood || '')}</b>${p.wig ? ' · ~' + p.wig + ' BPM' : ''}</small></span><span class="pt">${p.table != null ? `<i style="background:${tc}"></i>Table ${p.table}` : '<span style="color:var(--muted)">no table</span>'}</span><span class="ph">${p.holds && p.holds.length ? 'Playing: ' + p.holds.map(stemName).map(esc).join(', ') : ago != null ? `Last: ${esc(stemName(p.stem) || 'a pad')}, ${ago < 90 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago` : 'Listening'}</span><span class="pb"><em><u style="width:${Math.min(100, p.busy * 4)}%"></u></em>${p.busy}/min</span>${p.sim ? '<span style="width:56px"></span>' : `<button type="button" data-find="${esc(p.cid)}">Find</button>`}</div>`;
     }).join('') : '<div style="color:var(--muted);padding:14px">Nobody has joined yet.</div>';
   }
   /* People history: the evening so far (people in the room and actions per minute, every 10 s), who played what, and earlier shows to compare with. */
@@ -262,6 +266,7 @@
     const d = histData, box = $('#pplHist'); if (!d || !box) return;
     const esc = (x) => String(x).replace(/[<>&"]/g, ''), stemName = (id) => { const x = cfg && cfg.stems && cfg.stems.find((y) => y.id === Number(id)); return x ? x.name : 'Pad ' + id; };
     const S = d.samples || [], fmtD = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    const domMood = (arr) => { const c = {}; for (const x of arr) for (const [k, v] of Object.entries(x.mo || {})) if (k !== 'Listening') c[k] = (c[k] || 0) + v; const t = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return t ? t[0] : null; };
     let html = '<h3>Tonight' + (S.length ? `<small>since ${new Date(d.start).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}, ${Math.max(1, Math.round((S[S.length - 1].t - d.start) / 60000))} min</small>` : '') + '</h3>';
     if (S.length < 2) html += '<div style="color:var(--muted);font-size:12px">The timeline starts filling in once people are in the room (one point every 10 seconds).</div>';
     else {
@@ -272,11 +277,14 @@
       html += `<div class="hl"><span><i style="background:#7aa2ff"></i>Actions per minute (peak ${maxB === 10 && Math.max(...S.map((x) => x.b)) < 10 ? Math.max(...S.map((x) => x.b)) : maxB})</span><span><i style="background:#e8a33d"></i>People in the room (peak ${Math.max(...S.map((x) => x.n))})</span></div>`;
       const use = {}; for (const x of S) for (const [id, c] of Object.entries(x.inst || {})) use[id] = (use[id] || 0) + c * 10;
       const top = Object.entries(use).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      const MC = MOOD_COL, runs = []; let pv = null;
+      for (const x of S) { const m = domMood([x]) || 'Listening'; if (pv && pv.m === m) pv.n++; else runs.push(pv = { m, n: 1 }); }
+      html += `<div style="display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:6px">${runs.map((r) => `<span style="flex:${r.n};background:${MC[r.m]}"></span>`).join('')}</div><div class="hl">${Object.keys(MC).map((k) => `<span><i style="background:${MC[k]}"></i>${k}</span>`).join('')}<span>(mood is a guess from how people move)</span></div>`;
       html += '<h3>Who played what<small>time a pad was held by someone</small></h3>' + (top.length ? top.map(([id, sec]) => `<div class="ib"><span>${esc(stemName(id))}</span><em><u style="width:${Math.round(100 * sec / top[0][1])}%"></u></em><b>${sec >= 90 ? Math.round(sec / 60) + ' min' : sec + ' s'}</b></div>`).join('') : '<div style="color:var(--muted);font-size:12px">Nobody has held a pad yet.</div>');
     }
-    const tn = S.length ? { start: d.start, minutes: Math.max(1, Math.round((S[S.length - 1].t - d.start) / 60000)), peak: Math.max(...S.map((x) => x.n)), avgBusy: Math.round(S.reduce((a, x) => a + x.b, 0) / S.length), peakBusy: Math.max(...S.map((x) => x.b)) } : null;
+    const tn = S.length ? { start: d.start, minutes: Math.max(1, Math.round((S[S.length - 1].t - d.start) / 60000)), peak: Math.max(...S.map((x) => x.n)), avgBusy: Math.round(S.reduce((a, x) => a + x.b, 0) / S.length), peakBusy: Math.max(...S.map((x) => x.b)), mood: domMood(S) } : null;
     const rows = [tn && { ...tn, now: true }, ...(d.past || [])].filter(Boolean);
-    html += '<h3>Tonight against earlier shows</h3>' + (rows.length > (tn ? 1 : 0) || tn ? `<table><tr><th>Show</th><th>Length</th><th>Most people</th><th>Average actions/min</th><th>Peak actions/min</th></tr>${rows.map((r) => `<tr${r.now ? ' class="tn"' : ''}><td>${r.now ? 'Tonight' : fmtD(r.start)}</td><td>${r.minutes} min</td><td>${r.peak}</td><td>${r.avgBusy}</td><td>${r.peakBusy}</td></tr>`).join('')}</table>` : '<div style="color:var(--muted);font-size:12px">No earlier shows are saved yet. Each evening is kept in the history folder.</div>');
+    html += '<h3>Tonight against earlier shows</h3>' + (rows.length > (tn ? 1 : 0) || tn ? `<table><tr><th>Show</th><th>Length</th><th>Most people</th><th>Average actions/min</th><th>Peak actions/min</th><th>Mostly</th></tr>${rows.map((r) => `<tr${r.now ? ' class="tn"' : ''}><td>${r.now ? 'Tonight' : fmtD(r.start)}</td><td>${r.minutes} min</td><td>${r.peak}</td><td>${r.avgBusy}</td><td>${r.peakBusy}</td><td style="color:${MOOD_COL[r.mood] || 'inherit'}">${r.mood || '–'}</td></tr>`).join('')}</table>` : '<div style="color:var(--muted);font-size:12px">No earlier shows are saved yet. Each evening is kept in the history folder.</div>');
     box.innerHTML = html;
   }
   setInterval(() => { if (!$('#people').hidden) send({ type: 'history' }); }, 10000);
