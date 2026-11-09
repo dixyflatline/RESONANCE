@@ -354,7 +354,6 @@
   aside, #fxpanel, main { overflow:visible; min-height:0; } #pMid { height:auto; overflow:visible; }
   #mixerRow { position:fixed; left:0; right:0; bottom:0; z-index:45; padding:0 16px 12px; pointer-events:none; } #mixerRow #mixer { pointer-events:auto; background:rgba(14,18,36,.95); backdrop-filter:blur(8px); box-shadow:0 -8px 28px #000a; }
   body:not([data-tab="perform"]) #mixerRow { display:none; }
-  #pMore { display:none; } /* fades and export are not needed on Perform (the controls stay in the page, hidden, at their defaults) */
   .chips[data-host=core], #pCoreC .ph { display:none; } /* the core synth is switched on and off in the mixer; only the gong stays here */
   #gate { z-index:6; background:rgba(11,14,28,.97); }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
@@ -386,7 +385,14 @@
   <div id="updateBar" hidden><span>The app was updated on the server.</span><button id="reloadBtn">Reload page</button></div><div id="fpStatus" class="fpstatus" hidden></div></div>
 </section>
 <aside>
-  <div id="pLegacy" hidden><div class="row"><span class="label">Position (bar.beat)</span><span><span id="conn" class="bad">connecting…</span> · <span id="clients">0</span> phones</span></div>
+  <div id="pLegacy" hidden><div id="pMoreHidden"><div class="grid2">
+    <label><span class="label">Fade in <span id="fadeInVal"></span></span><input id="fadeIn" type="range" min="0.5" max="16" step="0.5" value="4"></label>
+    <label><span class="label">Fade out <span id="fadeOutVal"></span></span><input id="fadeOut" type="range" min="0.5" max="16" step="0.5" value="4"></label>
+  </div>
+  <label><span class="label">Brightness (sensor-ready param)</span><input id="bright" type="range" min="0" max="1" step="0.01" value="0.85"></label>
+  <label><span class="label">Master volume</span><input id="vol" type="range" min="0" max="1.2" step="0.01" value="0.9"></label>
+  <button id="export" title="Download the generated stems as WAV loops">Export WAVs</button>
+  </div><div class="row"><span class="label">Position (bar.beat)</span><span><span id="conn" class="bad">connecting…</span> · <span id="clients">0</span> phones</span></div>
   <div class="row"><span id="pos">–.–</span><span id="tempo" class="label"></span></div>
   <div id="songHint" class="label" style="margin:2px 0 6px"></div>
   <div>
@@ -403,14 +409,7 @@
   <div class="pcard" id="pLiveC"><div class="ph"><b>Live instrument</b><span id="pLiveLine">Line in</span></div><div id="pLiveHost" data-host="live"></div></div>
   <div class="pcard" id="pCoreC"><div class="ph"><b>Core synth</b></div><div class="chips" data-host="core"></div><div id="pGong" data-host="climax"></div></div>
   <div class="pcard" id="pNatC"><div class="ph"><b>Nature samples</b></div><div class="chips" data-host="nature"></div></div>
-  <details class="pcard" id="pMore"><summary>Fades and export</summary><div class="pmore"><div class="grid2">
-    <label><span class="label">Fade in <span id="fadeInVal"></span></span><input id="fadeIn" type="range" min="0.5" max="16" step="0.5" value="4"></label>
-    <label><span class="label">Fade out <span id="fadeOutVal"></span></span><input id="fadeOut" type="range" min="0.5" max="16" step="0.5" value="4"></label>
-  </div>
-  <label><span class="label">Brightness (sensor-ready param)</span><input id="bright" type="range" min="0" max="1" step="0.01" value="0.85"></label>
-  <label><span class="label">Master volume</span><input id="vol" type="range" min="0" max="1.2" step="0.01" value="0.9"></label>
-  <button id="export" title="Download the generated stems as WAV loops">Export WAVs</button>
-  </div></details>
+  
   <div id="dock">
     <button id="regen" hidden title="New random seed: new melodies, bells, arp, bass and rhythm details. Swaps in on the next bar.">New variation</button>
     <button id="startSong" class="startsong" title="Start the chord progression at bar 1 after a two-bar count-in. The instruments you have switched on enter together on bar 1.">Start song</button>
