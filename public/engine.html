@@ -368,6 +368,16 @@
   /* the two effect boxes share rows (header, presets, sliders, fed by) so each part lines up across them */
   #fxSlots { grid-template-rows:auto auto auto auto; row-gap:10px; align-items:stretch; }
   .fxslot, .fxslot[hidden] { display:grid !important; grid-row:span 4; grid-template-rows:subgrid; align-content:start; } .fxslot .fxpresets { align-content:flex-start; }
+  /* one type scale for every box: box name 16, title 14, body 12, chips and pills 11 */
+  :root { --fs-box:16px; --fs-title:14px; --fs-body:12px; --fs-chip:11px; }
+  .ph b, #tonight > .label, #mixer .mhead b, .fxslotname, #cfg .bt, #cfg .sheet > header h2, .pgh b { font-size:var(--fs-box); font-weight:600; }
+  .pgrid .stem .name, #slRows .tn, #cfg .fprow b, #pLiveHost .liverow .stem .name, #pLiveHost .liverow .stem, #slRows button .tn, .slr .t { font-size:var(--fs-title); font-weight:600; }
+  .pgrid .stem .role, #cfg .bn, #cfg .muted, #cfg #xmlInfo, #cfg #runInfo, #cfg .label, #cfg label > span.label, .ph span, .pgh span, #mixer .mhead small, #slRows .ts, .fxknobs label, .fxknobs label > span.label, .fxsrc > .label, .fxslot .fxchk, .ms span, #cfg #urls, #fpBody .muted, .fprow .muted, #pNote #alert, #pNote #updateBar, #pNote .fpstatus, #pMeta, #pFp, #tonight #slTotal, #pTonight .muted, #cfg select, #cfg input:not([type=checkbox]):not([type=range]):not([type=file]), #cfg button, .slr, .slr .t small { font-size:var(--fs-body); }
+  .fxslot .fxpreset, .fxfed, .fxslot .slotOn, .pgrid .stem .st::after, #mixer .ms .ovr, .fxbtn, .pgrid .fxbtn, .chips .stem, #cfg .ttile { font-size:var(--fs-chip); }
+  #cfg .fprow button, #cfg .bs button, #cfg .bs select, #cfg .sheet > header button, #cfg .slr button { font-size:var(--fs-body); }
+  .mg > b { font-size:var(--fs-body); }
+  #tonight #slSel { font-size:var(--fs-chip); }
+  body:not([data-tab="perform"]) #topbar #pGong { display:none; }
   #gate { z-index:6; background:rgba(11,14,28,.97); }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
