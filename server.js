@@ -645,7 +645,8 @@ function claimEngine(ws) {
 let guestSeq = 0;
 /* Who is who. A phone keeps a random id (pid) in its own storage; the first time the server sees it, it gets a name and a color for the evening and the table
    from the QR code it joined with (?table=N). A reconnect gives the same name, color and table back. */
-const NAMES = ['The Fool', 'The Mage', 'The Oracle', 'The Sovereign', 'The Elder', 'The Lovers', 'The Chariot', 'Strength', 'The Hermit', 'The Wheel', 'Justice', 'Balance', 'Temperance', 'The Tower', 'The Star', 'The Moon', 'The Sun', 'Judgement', 'The World', 'The Hanged One', 'Ace of Wands', 'Ace of Cups', 'Ace of Swords', 'Ace of Pentacles', 'Page of Wands', 'Page of Cups', 'Page of Swords', 'Page of Pentacles', 'Knight of Wands', 'Knight of Cups', 'Knight of Swords', 'Knight of Pentacles', 'Two of Wands', 'Two of Cups', 'Two of Swords', 'Two of Pentacles', 'Three of Wands', 'Three of Cups', 'Three of Swords', 'Three of Pentacles', 'Six of Wands', 'Six of Cups', 'Six of Swords', 'Six of Pentacles', 'Nine of Wands', 'Nine of Cups', 'Nine of Swords', 'Nine of Pentacles']; // tarot cards: no gender, one card per person
+const NAMES = ['The Fool', 'The Mage', 'The Oracle', 'The Sovereign', 'The Elder', 'The Lovers', 'The Chariot', 'Strength', 'The Hermit', 'The Wheel', 'Justice', 'Balance', 'Temperance', 'The Tower', 'The Star', 'The Moon', 'The Sun', 'Judgement', 'The World', 'The Hanged One']; const STARS = ['Vega', 'Lyra', 'Orion', 'Sirius', 'Altair', 'Draco', 'Polaris', 'Rigel', 'Cygnus', 'Antares', 'Aquila', 'Pegasus']; // audience names: the 20 tarot trumps (no gender), then each again on a star ("The Fool on Vega"), then Guests
+const nameFor = (k) => { if (k < NAMES.length) return NAMES[k]; const j = k - NAMES.length, st = STARS[Math.floor(j / NAMES.length)]; return st ? NAMES[j % NAMES.length] + ' on ' + st : 'Guest ' + (j - STARS.length * NAMES.length + 1); };
 const COLORS = ['#ff7ab8','#ffb347','#5fd39a','#b48cff','#7aa2ff','#ff9a7a','#7ad7ff','#d4e86a','#ff7a7a','#8affc1','#f0a6ff','#ffd166'];
 const MAX_TABLE = 20;
 const identities = new Map(); // pid -> { name, color, table }
@@ -655,7 +656,7 @@ function identityFor(pid, tableParam) {
   let id = pid && identities.get(pid);
   if (!id) {
     const k = identSeq++;
-    id = { name: k < NAMES.length ? NAMES[k] : 'Guest ' + (k - NAMES.length + 1), color: COLORS[k % COLORS.length], table: null };
+    id = { name: nameFor(k), color: COLORS[k % COLORS.length], table: null };
     if (pid) { if (identities.size >= 5000) identities.delete(identities.keys().next().value); identities.set(pid, id); }
   }
   if (table) id.table = table; /* a scan of a table's code sets or changes the table; a plain visit keeps the one it had */
