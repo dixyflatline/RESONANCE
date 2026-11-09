@@ -1496,6 +1496,15 @@
     requestAnimationFrame(draw);
     const now = ctx.currentTime, pos = songOn ? now - t0 : 0; /* before Start song (and after Stop all) the chord display waits at bar 1 */
     if (pos >= 0 && !switching) updateChords(pos);
+    { /* the beat inside the bar: one circle per beat under the chord that is sounding */
+      const bpb = cfg.beatsPerBar, bi = Math.floor((((pos / barLen()) % 1) + 1) % 1 * bpb), nowEl = document.querySelector('#chordBars .cb.now');
+      document.querySelectorAll('#chordBars .bd').forEach((d) => { if (d.parentNode !== nowEl) d.remove(); });
+      if (nowEl) {
+        let d = nowEl.querySelector('.bd');
+        if (!d || d.children.length !== bpb) { if (d) d.remove(); d = document.createElement('div'); d.className = 'bd'; d.innerHTML = '<i></i>'.repeat(bpb); nowEl.appendChild(d); }
+        for (let k = 0; k < bpb; k++) d.children[k].classList.toggle('on', k === bi);
+      }
+    }
     for (const st of stems.values()) {
       st.analyser.getFloatTimeDomainData(tmp);
       let sum = 0; for (let k = 0; k < tmp.length; k++) sum += tmp[k] * tmp[k];
