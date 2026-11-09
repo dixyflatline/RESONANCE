@@ -234,6 +234,50 @@
   #chGrid { margin:0 28px; gap:0; border-top:1px solid var(--line); border-left:1px solid var(--line); grid-auto-rows:minmax(110px,1fr); }
   .chc { border-radius:0; border:0; border-right:1px solid var(--line); border-bottom:1px solid var(--line); border-left:3px solid #2b3570; background:var(--bg); padding:10px 14px; } .chc.now { background:#1f2a66; border-left-color:#7aa2ff; } .chc .bn { font-size:15px; color:var(--muted); }
   #chFoot { display:flex; gap:16px; padding:14px 28px 16px; border-top:1px solid var(--line); margin-top:0; } #chNext, #chNote { flex:1; border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:16px; color:#d6dbf5; min-height:42px; } #chNote { border-color:#8a6a2a; color:#f0c15a; } #chNote:empty { visibility:hidden; }
+
+  /* ---- Design pass 2: Configure ---- */
+  #cfg { padding:16px 16px 24px; }
+  .cfgcols { gap:16px; } .cfgcol { gap:16px; }
+  .phase { padding:0 4px 0; } .phase b { font-size:13px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); font-weight:600; } .phase span { font-size:12px; color:#6f78a8; }
+  #cfg .box { border-radius:14px; padding:16px 18px; gap:12px; }
+  #cfg .bt { font-size:15px; font-weight:600; min-height:30px; }
+  #cfg .bn, #cfg .muted, #cfg #xmlInfo, #cfg #runInfo { font-size:12px; color:var(--muted); line-height:1.45; }
+  #cfg .label, #cfg label > span.label { text-transform:none; letter-spacing:0; font-size:11px; color:var(--muted); font-weight:400; }
+  #cfg .dh { display:none; }
+  #cfg select, #cfg input:not([type=checkbox]):not([type=range]):not([type=file]), #cfg button { font-size:13px; padding:0 10px; height:34px; border-radius:8px; border:1px solid var(--line); background:#0e1224; color:var(--text); font-family:inherit; }
+  #cfg select { padding-right:6px; } #cfg button { cursor:pointer; background:#151b3a; } #cfg button:hover { border-color:#3a4584; }
+  #cfg .grid2 { gap:10px; }
+  #cfg .bs button, #cfg .bs select, #cfg .sheet > header button, #cfg .slr button { height:28px; font-size:12px; }
+  #cfg #xmlPick, #cfg #xmlReset { height:34px; }
+  /* pill toggles instead of checkboxes */
+  #cfg input[type=checkbox] { appearance:none; -webkit-appearance:none; position:relative; width:52px; height:26px; border-radius:999px; background:#1a2146; border:1px solid var(--line); margin:0; cursor:pointer; flex:none; transition:background .15s; }
+  #cfg input[type=checkbox]::after { content:'OFF'; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; letter-spacing:.06em; color:#a3abd1; }
+  #cfg input[type=checkbox]:checked { background:#1e6b4a; border-color:#2e8f66; } #cfg input[type=checkbox]:checked::after { content:'ON'; color:#e8fff3; }
+  #lushRow label, #scA label:has(input[type=checkbox]) { flex-direction:column-reverse !important; align-items:flex-start !important; gap:4px !important; }
+  #lushRow label span, #scA label:has(input[type=checkbox]) span { font-size:11px; color:var(--muted); }
+  #scA label:has(input[type=checkbox]) { display:inline-flex; margin-right:14px; }
+  #cfg input[type=range] { height:6px; }
+  #cfg #bpmRow { gap:8px; } #cfg #bpmRow button { width:34px; padding:0; }
+  /* Step II */
+  #cfg #packBtn { height:auto; padding:8px 12px; background:#0e1224; text-align:left; }
+  #cfg .sheet > header h2 { font-size:15px; font-weight:600; margin:0; } #cfg .sheet > header h2 small { display:none; }
+  #cfg #kitBody { padding:0; gap:12px; } #cfg #kitBody h3 { font-size:11px; letter-spacing:.06em; }
+  #cfg .kit { background:#0e1224; border-radius:10px; padding:9px 12px; }
+  #cfg .sheet > footer { display:none; }
+  /* Step III */
+  #cfg #fps .sheet > header { display:none; }
+  #fpBody .fpsave > h3, #fpBody > h3 { display:none; }
+  #cfg .fpform { flex-wrap:nowrap; } #cfg .fpform input { flex:1 1 0; min-width:0; }
+  #fpBody .fpsave { display:grid; grid-template-columns:1fr 1fr auto; gap:8px; align-items:center; } #fpBody .fpsave .fpform { display:contents; } #fpBody .fpsave p { grid-column:1/-1; margin:0; } #cfg .fpform + .fpform { margin-top:0; } #cfg #bpmRow button { font-size:18px; } #fpSaveBtn { background:#2a4cc4 !important; border-color:#4a6be0 !important; font-weight:600; }
+  #cfg .fprow { padding:11px 0; } #cfg .fprow b { font-size:14px; } #cfg .fprow button { height:28px; font-size:12px; padding:0 14px; }
+  #cfg .fprow > div:last-child { display:flex; gap:8px; flex:none; }
+  #cfg #fps .sheet > footer { display:none; }
+  /* Step IV */
+  .slr { padding:0 10px; height:36px; background:#0e1224; border-radius:8px; } .slr button { width:22px; padding:0 !important; border:0 !important; background:transparent !important; color:var(--muted); }
+  #cfg .bs2 { gap:8px; } #cfg .bs2 select { flex:1; }
+  /* Sound check */
+  #cfg #scA > * { border:0 !important; padding:0 !important; background:transparent !important; }
+  #cfg #urls { font-size:13px; } #cfg #qr { border-radius:10px; } #cfg #tableTiles { gap:6px; } #cfg .ttile { padding:6px 0; font-size:13px; border-radius:6px; }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
 </head>
