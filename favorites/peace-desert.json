@@ -1,0 +1,46 @@
+{
+  "name": "peace desert",
+  "description": "",
+  "mix": {
+    "chords": "lib-keys-dx7-orange-ep:chords",
+    "bass": "sf-x-tibet:melodyA",
+    "arp": "sf-x-asiaticdron:chords",
+    "melodyA": "sf-h-shakuhachi:melodyB",
+    "melodyB": "sf-l-minimoog3:melodyA"
+  },
+  "melodic": "melodic-synth",
+  "rhythmic": "world-percussion",
+  "micro": {
+    "a": {
+      "preset": "glitch",
+      "on": true,
+      "knobs": {
+        "activity": 0.5,
+        "size": 0.5,
+        "repeats": 0.3,
+        "tone": 0.85,
+        "mix": 0.5
+      },
+      "src": [
+        "Shimmer",
+        "Bells"
+      ],
+      "muteDry": false
+    },
+    "b": {
+      "preset": "tunnel",
+      "on": true,
+      "knobs": {
+        "activity": 0.5,
+        "size": 0.55,
+        "repeats": 0.6,
+        "tone": 0.35,
+        "mix": 0.6
+      },
+      "src": [
+        "Melody B"
+      ],
+      "muteDry": false
+    }
+  }
+}

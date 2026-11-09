@@ -5,9 +5,10 @@
 // Ctrl-C stops everything.
 //   npm run show -- --no-tunnel        server only (practice at home, no internet needed)
 //   npm run show -- --no-open          do not open the browser
+//   npm run show -- --browser=chrome   open the engine in another browser (firefox is the default; safari, chrome, brave, edge, or 'default' for the system's)
 //   npm run show -- --verbose         show every server log line (by default only warnings, the gate and the engine)
 //   npm run show -- --key=<key>        reuse a key instead of making a new one (at least 20 characters)
-// Settings (environment): PUBLIC_URL (default https://play.01melody.com), PORT (default 8080), TUNNEL_NAME (default resonance)
+// Settings (environment): RESONANCE_BROWSER (same as --browser), PUBLIC_URL (default https://play.01melody.com), PORT (default 8080), TUNNEL_NAME (default resonance)
 const { spawn, spawnSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -23,6 +24,7 @@ const PUBLIC_URL = process.env.PUBLIC_URL || 'https://play.01melody.com';
 const TUNNEL = process.env.TUNNEL_NAME || 'resonance';
 const KEY = opt('key') || crypto.randomBytes(24).toString('base64url');
 const useTunnel = !flag('no-tunnel');
+const BROWSER = (opt('browser') || process.env.RESONANCE_BROWSER || 'firefox').trim(); // the engine opens in Firefox unless told otherwise; 'default' = the system's default browser
 const say = (m) => console.log('\n' + m);
 const die = (m) => { console.error('\n' + m + '\n'); process.exit(1); };
 
@@ -45,6 +47,18 @@ function run(label, cmd, cmdArgs, env, onLine, quiet) {
   kids.push(p); return p;
 }
 
+/** Opens the engine page in the chosen browser; if that browser is not installed, falls back to the system's default one. */
+function openPage(url) {
+  const launch = (cmd, a, done) => { let p; try { p = spawn(cmd, a, { stdio: 'ignore', detached: true }); } catch { return done(false); } p.on('error', () => done(false)); p.on('exit', (c) => done(c === 0)); p.unref(); };
+  const system = () => process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
+  const useDefault = () => { const [c, a] = system(); launch(c, a, () => { /* nothing more to try: open the address by hand */ }); };
+  if (/^default$/i.test(BROWSER)) return useDefault();
+  const MAC = { firefox: 'Firefox', chrome: 'Google Chrome', safari: 'Safari', brave: 'Brave Browser', edge: 'Microsoft Edge' };
+  const name = MAC[BROWSER.toLowerCase()] || BROWSER;
+  const [c, a] = process.platform === 'darwin' ? ['open', ['-a', name, url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', BROWSER.toLowerCase(), url]] : [BROWSER.toLowerCase(), [url]];
+  launch(c, a, (ok) => { if (!ok) { console.log(`\n  Could not open ${name}; opening the default browser instead.\n`); useDefault(); } });
+}
+
 async function waitFor(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await fn()) return true; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 400)); } return false; }
 
 (async () => {
@@ -63,15 +77,12 @@ async function waitFor(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 <
   }
 
   const engineUrl = `http://localhost:${PORT}/engine?key=${KEY}`;
-  if (!flag('no-open')) {
-    const opener = process.platform === 'darwin' ? ['open', [engineUrl]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', engineUrl]] : ['xdg-open', [engineUrl]];
-    try { spawn(opener[0], opener[1], { stdio: 'ignore', detached: true }).unref(); } catch { /* open it by hand */ }
-  }
+  if (!flag('no-open')) openPage(engineUrl);
   console.log(`
   ================================================================
    RESONANCE is ready${useTunnel ? '' : ' (no tunnel: this laptop and its Wi-Fi only)'}.
 
-   Engine page (opened in your browser):
+   Engine page (opened in ${/^default$/i.test(BROWSER) ? 'your default browser' : BROWSER}):
      ${engineUrl}
    Audience:  ${useTunnel ? PUBLIC_URL : 'same Wi-Fi only, see the QR code in the engine menu'}
    Key for this show (keep it private):  ${KEY}

@@ -1,0 +1,45 @@
+{
+  "name": "Angel Wings",
+  "description": "",
+  "kit": "layers",
+  "mix": {
+    "chords": "sf-l-souloohs:melodyA",
+    "bass": "lib-bass-f9-fm-bonk:bass",
+    "melodyA": "sf-x-ney:melodyB",
+    "melodyB": "lib-strings-violin-sus:chords"
+  },
+  "melodic": "melody-blues-licks",
+  "rhythmic": "rhythm-bass-pop",
+  "micro": {
+    "a": {
+      "preset": "pattern",
+      "on": true,
+      "knobs": {
+        "activity": 0.5,
+        "size": 0.5,
+        "repeats": 0.3,
+        "tone": 0.75,
+        "mix": 0.5
+      },
+      "src": [
+        "Melody B"
+      ],
+      "muteDry": false
+    },
+    "b": {
+      "preset": "tunnel",
+      "on": true,
+      "knobs": {
+        "activity": 0.83,
+        "size": 0.71,
+        "repeats": 0.91,
+        "tone": 0.65,
+        "mix": 0.78
+      },
+      "src": [
+        "Melody B"
+      ],
+      "muteDry": false
+    }
+  }
+}

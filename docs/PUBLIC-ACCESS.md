@@ -28,7 +28,7 @@ npm run show
 
 It makes a fresh key, starts the server in public mode, starts the tunnel, waits until both are up, and opens the engine page in your browser with the key. It prints the key once (keep it private). Then press **Start** on the engine page to open the room. Ctrl-C stops everything.
 
-Options: `npm run show -- --no-tunnel` (server only, for practice without the internet), `--no-open` (do not open the browser), `--verbose` (show every server log line), `--key=<key>` (reuse a key). Settings: `PUBLIC_URL` (default `https://play.01melody.com`), `PORT` (default 8080), `TUNNEL_NAME` (default `resonance`).
+Options: `npm run show -- --no-tunnel` (server only, for practice without the internet), `--no-open` (do not open the browser), `--browser=chrome` (the engine opens in **Firefox** by default; also `safari`, `brave`, `edge`, or `default` for the system's browser; or set `RESONANCE_BROWSER`; if the browser is not installed it falls back to the default one), `--verbose` (show every server log line), `--key=<key>` (reuse a key). Settings: `PUBLIC_URL` (default `https://play.01melody.com`), `PORT` (default 8080), `TUNNEL_NAME` (default `resonance`).
 
 **The same thing by hand**, in two terminals:
 

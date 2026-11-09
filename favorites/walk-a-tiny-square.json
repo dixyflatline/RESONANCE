@@ -1,0 +1,48 @@
+{
+  "name": "Walk a Tiny Square",
+  "description": "",
+  "kit": "keys-samples",
+  "mix": {
+    "chords": "lib-keys-ts-deep-ep:chords",
+    "bass": "sf-bs-rock:bass",
+    "arp": "sf-x-cimbalon:arp",
+    "melodyA": "sf-x-lotusland:chords",
+    "melodyB": "lib-strings-ms20-smooth-string:chords"
+  },
+  "melodic": "melody-trap",
+  "rhythmic": "rhythm-bass-jazz",
+  "micro": {
+    "a": {
+      "preset": "glitch",
+      "on": true,
+      "knobs": {
+        "activity": 0.5,
+        "size": 0.5,
+        "repeats": 0.3,
+        "tone": 0.85,
+        "mix": 0.5
+      },
+      "src": [
+        "Chords",
+        "Bass"
+      ],
+      "muteDry": false
+    },
+    "b": {
+      "preset": "tunnel",
+      "on": true,
+      "knobs": {
+        "activity": 0.5,
+        "size": 0.55,
+        "repeats": 0.6,
+        "tone": 0.35,
+        "mix": 0.6
+      },
+      "src": [
+        "Melody B",
+        "Melody A"
+      ],
+      "muteDry": false
+    }
+  }
+}
