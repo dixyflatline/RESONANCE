@@ -1325,8 +1325,6 @@
   try { new MutationObserver(() => { const a = $('#alert'); $('#chNote').textContent = a && !a.hidden ? a.textContent : ''; }).observe($('#alert'), { childList: true, attributes: true, characterData: true, subtree: true }); } catch { /* no notice mirror */ }
   function alertBanner(t) { const el = $('#alert'); el.textContent = t; el.hidden = false; }
 
-  // Generative visual: one breathing ring per stem, radius/brightness from its level.
-  const cv = $('#viz'), g2 = cv.getContext('2d');
   const tmp = new Float32Array(512);
   // ---------------- Chord display: current chord + a fixed 5-bar page (4-bar phrase + next bar on deck) ----------------
   let chordTL = null, chordKey = '', chordShown = '', chordBar = -1, chordCurF = -1;
@@ -1494,53 +1492,15 @@
   }
   setInterval(updateChordsTab, 100);
 
-  function draw() {
+  function draw() { /* (the background ring picture is gone: this keeps the chord display and the instrument levels for the mixer meters) */
     requestAnimationFrame(draw);
-    const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
-    if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
-    g2.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g2.fillStyle = 'rgba(10,12,20,0.22)'; g2.fillRect(0, 0, w, h);
-    const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.42;
-    const now = ctx.currentTime, pos = songOn ? now - t0 : 0; /* before Start song (and after Stop all) the chord display and the beat ring wait at bar 1 */
+    const now = ctx.currentTime, pos = songOn ? now - t0 : 0; /* before Start song (and after Stop all) the chord display waits at bar 1 */
     if (pos >= 0 && !switching) updateChords(pos);
-    const beatPhase = ((pos / beatLen()) % 1 + 1) % 1;
-    const barPhase = ((pos / barLen()) % 1 + 1) % 1;
-
-    // beat grid
-    g2.strokeStyle = 'rgba(255,255,255,0.08)'; g2.lineWidth = 1;
-    g2.beginPath(); g2.arc(cx, cy, R, 0, Math.PI * 2); g2.stroke();
-    const bpb = cfg.beatsPerBar;
-    for (let i = 0; i < bpb; i++) {
-      const a = -Math.PI / 2 + (i / bpb) * Math.PI * 2;
-      g2.fillStyle = Math.floor(barPhase * bpb) === i ? 'rgba(255,255,255,0.8)' : 'rgba(255,255,255,0.15)';
-      g2.beginPath(); g2.arc(cx + Math.cos(a) * R, cy + Math.sin(a) * R, 4, 0, Math.PI * 2); g2.fill();
-    }
-    const ha = -Math.PI / 2 + barPhase * Math.PI * 2;
-    g2.fillStyle = 'rgba(255,255,255,0.5)';
-    g2.beginPath(); g2.arc(cx + Math.cos(ha) * R, cy + Math.sin(ha) * R, 2.5, 0, Math.PI * 2); g2.fill();
-
-    let i = 0;
     for (const st of stems.values()) {
       st.analyser.getFloatTimeDomainData(tmp);
       let sum = 0; for (let k = 0; k < tmp.length; k++) sum += tmp[k] * tmp[k];
       const rms = Math.sqrt(sum / tmp.length);
       st.level += (Math.min(1, rms * 6) - st.level) * 0.15;
-      const n = stems.size, base = R * (0.18 + 0.72 * (i + 0.5) / n);
-      if (st.level > 0.004) {
-        g2.strokeStyle = st.def.color || '#fff';
-        g2.globalAlpha = Math.min(1, 0.15 + st.level * 1.5);
-        g2.lineWidth = 1 + st.level * 10;
-        g2.beginPath();
-        for (let a = 0; a <= 64; a++) {
-          const th = (a / 64) * Math.PI * 2;
-          const wob = Math.sin(th * (i + 2) + pos * (0.3 + i * 0.07)) * st.level * 14;
-          const r = base + wob + (1 - beatPhase) * st.level * 6;
-          const x = cx + Math.cos(th) * r, y = cy + Math.sin(th) * r;
-          a ? g2.lineTo(x, y) : g2.moveTo(x, y);
-        }
-        g2.closePath(); g2.stroke(); g2.globalAlpha = 1;
-      }
-      i++;
     }
   }
 
