@@ -21,8 +21,7 @@
     runs:     { since: 2, miss: 'keep' },
     fadeIn:   { since: 2, miss: 'keep' },
     fadeOut:  { since: 2, miss: 'keep' },
-    bright:   { since: 2, miss: 'keep' },
-    vol:      { since: 2, miss: 'keep' },
+    /* (master volume and brightness are not saved: a song change must not move them. A fingerprint that has them keeps them as unknown settings.) */
     chordInst: { since: 2, miss: 'keep' },
     xmlRead:  { since: 2, miss: 'keep' },
     xmlGrain: { since: 2, miss: 'keep' }

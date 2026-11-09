@@ -1682,8 +1682,6 @@
     runs:     { get: () => $('#runs').value, set: (v) => fpEl('#runs', v, 'change') },
     fadeIn:   { get: () => Number($('#fadeIn').value), set: (v) => fpEl('#fadeIn', v, 'input') },
     fadeOut:  { get: () => Number($('#fadeOut').value), set: (v) => fpEl('#fadeOut', v, 'input') },
-    bright:   { get: () => Number($('#bright').value), set: (v) => fpEl('#bright', v, 'input') },
-    vol:      { get: () => Number($('#vol').value), set: (v) => fpEl('#vol', v, 'input') },
     chordInst: { get: () => $('#chordInst').value, set: (v) => fpEl('#chordInst', v, 'change') },
     xmlRead:  { get: () => $('#xmlRead').value, set: (v) => fpEl('#xmlRead', v) }, /* (no event: the chart is already parsed and saved in the recipe) */
     xmlGrain: { get: () => $('#xmlGrain').value, set: (v) => fpEl('#xmlGrain', v) }

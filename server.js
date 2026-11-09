@@ -754,7 +754,7 @@ function onMessage(ws, data) {
     if (ws.role === 'engine') {
       if (msg.type === 'claim') { claimEngine(ws); return; } // Start was pressed on this page
       if (msg.type === 'watchPeople') { ws.watchPeople = !!msg.on; if (ws.watchPeople) sendPeople(ws); return; } // the People view is open
-      if (msg.type === 'find') { for (const c of wss.clients) if (c.role === 'client' && c.cid === msg.cid) send(c, { type: 'find' }); return; } // flash and buzz that phone
+      if (msg.type === 'find') { for (const c of wss.clients) if (c.role === 'client' && c.cid === msg.cid) send(c, { type: 'find', color: c.color || null }); return; } // a soft glow in that phone's colour
       if (ws !== engineSocket && (msg.type === 'playing' || msg.type === 'tick' || msg.type === 'reseed')) return; // a standby page is not the engine
       if (msg.type === 'playing') { state.playing = new Set(msg.playing.map(Number)); broadcastState(); checkKit(); }
       else if (msg.type === 'tick') broadcast(msg); // beat clock for client UIs
