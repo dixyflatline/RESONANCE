@@ -366,7 +366,7 @@ function handle(req, res) {
         });
         return;
       }
-      if (req.method === 'POST' && sub === 'export') { const r = Licks.exportRepository(ROOT); log(`licks repository: ${r.count} favorites exported`); return json(res, { ok: true, ...r }); }
+      if (req.method === 'POST' && sub === 'export') { const r = Licks.exportLicks(ROOT); log(`licks.json: ${r.count} favorites exported`); return json(res, { ok: true, ...r }); }
       if (req.method === 'POST' && sub === 'reload') { Licks.reload(); return json(res, { ok: true }); }
     } catch (e) { res.writeHead(500); return res.end(String(e.message)); }
     res.writeHead(405); return res.end('Method not allowed');
