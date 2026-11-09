@@ -532,7 +532,10 @@
     if (slotList().length) initMicroUI();
     initLiveUI();
     settingsSeeds(cfg.stems);
-    setBuffers(await loadAll());
+    /* With a set list, the first song is what goes live (below), so the default pack is not rendered first */
+    const firstSong = typeof tonight !== 'undefined' && tonight.items[0] && tonight.items[0].ok ? tonight.items[0] : null;
+    if (!firstSong) setBuffers(await loadAll());
+    else setBuffers(await loadAll(cfg.tempo, cfg.stems.filter((d) => d.file))); /* the recorded stems (nature samples, gong) are loaded as always; they are not part of a fingerprint */
     stale = false; t0 = ctx.currentTime + 0.1;
     started = true; showSong();
     setTimeout(() => { if (cfg.pack && cfg.pack.settings) { settingsPads(cfg.stems); if (cfg.pack.settings.micro && slotList().length) applyKitMicro(cfg.pack.settings.micro); } settingsReady = true; }, 600);
@@ -543,6 +546,10 @@
     send({ type: 'claim' }); sendAllRolls(); send({ type: 'stopAll' }); send({ type: 'newShow' }); desired = new Set(); runStart = null; runEnded = false;
     if (cfg.pack && cfg.pack.id !== curPackId) await switchPack(); // pack changed while we were loading
     else reconcile();
+    if (firstSong) { /* the first song of the set list is loaded now: from its saved audio, nothing rendered */
+      try { await fpLoad(firstSong.id); tonight.ready = firstSong.id; renderTonight(); preloadItem(tonight.items[1]); }
+      catch (err) { toast('tonight', 'err', `${firstSong.name} could not be loaded (${err.message}). Rendering the default pack instead.`, 9000); try { setBuffers(await loadAll()); stale = false; t0 = ctx.currentTime + 0.1; reconcile(); } catch {} }
+    }
   }
 
   // One audio chain per stem of the current pack:
@@ -1575,12 +1582,12 @@
   }
   const fpSlug = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'fingerprint';
   /* Download, check and decode a fingerprint's audio into the render cache. A file that is missing or fails its checksum is simply left out: that stem will be rebuilt from the recipe. */
-  async function fpPrepare(m) {
-    fp.cache = new Map(); const problems = [];
+  async function fpPrepare(m, quiet) { /* quiet: a preload in the background, no progress messages. Returns { cache, problems }; fpLoad puts the cache in use. */
+    const cache = new Map(); const problems = [];
     const stemsM = (m.audio && m.audio.stems) || {}, filesM = (m.audio && m.audio.files) || {};
     let done = 0; const total = Object.keys(stemsM).length;
     for (const [sid, sm] of Object.entries(stemsM)) {
-      toast('fp', 'work', `Loading ${m.name}: checking audio ${done + 1}/${total}…`);
+      if (!quiet) toast('fp', 'work', `Loading ${m.name}: checking audio ${done + 1}/${total}…`);
       try {
         const bufs = [];
         for (const f of sm.files) {
@@ -1594,11 +1601,11 @@
           bufs.push(await ctx.decodeAudioData(ab));
         }
         const b = bufs[0]; if (bufs.length > 1) b.layers = bufs.slice(1); if (sm.roll) b.roll = sm.roll; if (sm.tplName) b.tplName = sm.tplName;
-        fp.cache.set(sm.renderKey, { buf: b, id: sid });
+        cache.set(sm.renderKey, { buf: b, id: sid });
       } catch (e) { problems.push({ stem: sm.name || sid, why: e.message }); }
       done++;
     }
-    return problems;
+    return { cache, problems };
   }
   const fpWait = async (cond, ms, what) => { const t = Date.now(); while (!cond()) { if (Date.now() - t > ms) throw new Error(`Timed out waiting for ${what}`); await sleep(120); } };
   /* Everything a render depends on, from the recipe. It is applied before the kit and again just before the stems are checked, because a reconnect of the page to the server resets some of it. */
@@ -1616,7 +1623,9 @@
     fp.busy = true;
     try {
       const m = await fpFetchJson(`/api/fingerprints/${id}`), r = m.recipe;
-      const problems = await fpPrepare(m);
+      if (fp.preP && fp.preId === id) { toast('fp', 'work', `Loading ${m.name}: the download is already under way…`); await fp.preP; }
+      const prep = fp.pre && fp.pre.id === id ? fp.pre : await fpPrepare(m); /* the next song's audio may already be downloaded and decoded (see preloadNext) */
+      fp.pre = null; fp.cache = prep.cache; const problems = prep.problems;
       toast('fp', 'work', `Loading ${m.name}: setting up…`);
       while (rendering || switching) await sleep(150);
       /* 1. the base pack */
@@ -1716,10 +1725,37 @@
   $('#fadeOut').addEventListener('input', (e) => { fadeOutSec = Number(e.target.value); showFade(); });
   $('#vol').addEventListener('input', (e) => master && master.gain.setTargetAtTime(Number(e.target.value), ctx.currentTime, 0.05));
   $('#bright').addEventListener('input', (e) => send({ type: 'param', name: 'brightness', value: Number(e.target.value) }));
+  /* A song that is being replaced keeps sounding on a bus of its own (a "ghost") while the next one loads and counts in, and fades out across the count-in. */
+  const ghosts = new Set();
+  function ghostAll() {
+    if (!ctx) return null;
+    cancelFinale();
+    const gb = ctx.createGain(); gb.gain.value = 1; gb.connect(master);
+    const g = { gb, voices: [] }, now = ctx.currentTime;
+    for (const st of stems.values()) {
+      const v = st.voice; if (!v) continue;
+      if (v.start > now + 0.05) { try { stopVoice(v, now + LEAD, st, 0.05); } catch {} st.voice = null; continue; } /* not audible yet: cancelled */
+      try { /* the voice leaves its stem's chain for a copy of it (pack gain, pad volume, cutoff), so the stems can be rebuilt under it */
+        const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = st.filter.Q.value; f.frequency.value = st.filter.frequency.value;
+        const gg = ctx.createGain(); gg.gain.value = st.bus.gain.value * st.xyGain.gain.value;
+        v.g.disconnect(); v.g.connect(f); f.connect(gg); gg.connect(gb); g.voices.push(v);
+      } catch { /* leave it to the normal stop */ }
+      st.voice = null; st.stopUntil = 0;
+    }
+    ghosts.add(g); return g;
+  }
+  function ghostFadeTo(g, tEnd) { /* the old song fades to silence, arriving at tEnd (the new song's bar 1); then it is stopped and removed */
+    if (!g || !ctx) return;
+    const now = ctx.currentTime, end = Math.max(tEnd, now + 0.3);
+    try { g.gb.gain.cancelScheduledValues(now); g.gb.gain.setValueAtTime(g.gb.gain.value, now); g.gb.gain.linearRampToValueAtTime(0, end); } catch {}
+    for (const v of g.voices) for (const x of (v.srcs || [v.src])) { try { x.stop(end + 0.1); } catch {} }
+    setTimeout(() => { try { g.gb.disconnect(); } catch {} ghosts.delete(g); }, (end - now + 0.6) * 1000);
+  }
   function fadeStopAll() { /* STOP ALL: everything fades out over one second, right now, and the engine stays on air */
     const n = [...stems.values()].filter((s) => s.voice).length;
     send({ type: 'stopAll' }); desired = new Set();
     if (ctx) { cancelFinale(); for (const st of stems.values()) if (st.voice) { st.stopUntil = stopVoice(st.voice, ctx.currentTime + LEAD, st, 1); st.voice = null; } }
+    for (const g of ghosts) ghostFadeTo(g, ctx.currentTime + 1); /* a song still fading under a count-in goes too */
     pendingStop = false; clearTimeout(stopTimer); songIdle(); return n;
   }
   $('#stopAll').addEventListener('click', () => {
@@ -1729,20 +1765,20 @@
   });
 
   // ---------------- Tonight: the set list. Click a song: fade out the current one (1 s), load its fingerprint, start it after the two-bar count-in ----------------
-  const tonight = { name: '', items: [], current: null, loading: null, busy: false, secs: {}, total: 0 };
+  const tonight = { ready: null, name: '', items: [], current: null, loading: null, busy: false, secs: {}, total: 0 };
   const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   function renderTonight() {
     const rows = $('#slRows'); if (!rows) return;
     rows.innerHTML = tonight.items.length ? tonight.items.map((it, i) => {
       const cls = tonight.loading === it.id ? 'load' : tonight.current === it.id ? 'cur' : it.ok ? '' : 'bad';
-      const st = tonight.loading === it.id ? 'loading…' : tonight.current === it.id ? 'playing' : (tonight.secs[it.id] ? 'played' : '');
+      const st = tonight.loading === it.id ? 'loading…' : tonight.current === it.id ? 'playing' : (tonight.ready === it.id ? 'loaded' : fp.pre && fp.pre.id === it.id ? 'ready' : (tonight.secs[it.id] ? 'played' : ''));
       return `<button data-i="${i}" class="${cls}" ${it.ok ? '' : 'disabled title="No fingerprint with this id"'}><span>${i + 1}. ${esc(it.name)}${it.mood ? ` <span class="muted">· ${esc(it.mood)}</span>` : ''}</span><span class="muted">${st}${tonight.secs[it.id] ? ' ' + mmss(tonight.secs[it.id]) : ''}</span></button>`;
     }).join('') : '<span class="muted">No songs. Add fingerprint ids to a file in setlists/.</span>';
     const t = $('#slTotal'); if (t) t.textContent = tonight.total ? `Total ${mmss(tonight.total)}` : '';
   }
   async function loadSetlist(name) {
     try { const d = await fpFetchJson(`/api/setlists/${name}`); tonight.name = d.name; tonight.items = d.items; } catch (e) { tonight.items = []; toast('tonight', 'err', `Set list: ${e.message}`); }
-    renderTonight();
+    renderTonight(); preloadFirst();
   }
   async function playSong(i) {
     const it = tonight.items[i]; if (!it || !it.ok || tonight.busy) return;
@@ -1750,19 +1786,49 @@
     tonight.busy = true; tonight.loading = it.id; renderTonight();
     try {
       const armed = activeNames(); /* what the performer switched on (the core synth, say) is kept for the next song */
-      if (songOn || precount || anyVoice()) { fadeStopAll(); await sleep(1150); } /* the song in the room fades out first */
+      let ghost = null;
+      if (songOn || precount || anyVoice()) { /* the song in the room keeps playing while the next one loads, then fades out across the count-in and is cut over at the new bar 1 */
+        ghost = ghostAll(); send({ type: 'stopAll' }); desired = new Set(); songIdle();
+      }
       tonight.current = null;
-      await fpLoad(it.id);
-      armNames(armed);
-      await startSong();
-      tonight.current = it.id;
+      try {
+        if (tonight.ready === it.id) { tonight.ready = null; } /* it was loaded when the engine went on air: nothing to load */
+        else { tonight.ready = null; await fpLoad(it.id); }
+        armNames(armed);
+        await startSong();
+      } catch (err) { if (ghost) ghostFadeTo(ghost, ctx.currentTime + 3); ghost = null; throw err; }
+      if (ghost) ghostFadeTo(ghost, precount ? precount.t0 : ctx.currentTime + 3);
+      tonight.current = it.id; preloadNext();
     } catch (e) { toast('tonight', 'err', `${it.name}: ${e.message}`, 9000); }
     finally { tonight.busy = false; tonight.loading = null; renderTonight(); }
   }
+  /* Preload: a song's audio is downloaded, checked and decoded in the background before it is clicked, so its start is quicker. One song ahead (it takes memory):
+     the first song of the set list as soon as the engine is ON AIR, and after any song starts, the one after it. */
+  function preloadItem(nx) {
+    if (!ctx || !nx || !nx.ok || fp.busy || fp.preBusy || (fp.pre && fp.pre.id === nx.id)) return;
+    fp.preBusy = true; fp.pre = null; fp.preId = nx.id;
+    fp.preP = (async () => {
+      try { const m = await fpFetchJson(`/api/fingerprints/${nx.id}`); const prep = await fpPrepare(m, true); fp.pre = { id: nx.id, ...prep }; renderTonight(); }
+      catch { /* the song then loads the normal way when it is clicked */ }
+      finally { fp.preBusy = false; fp.preP = null; }
+    })();
+  }
+  function preloadNext() { const i = tonight.items.findIndex((x) => x.id === tonight.current); if (i >= 0) preloadItem(tonight.items[i + 1]); }
+  function preloadFirst() { if (started && !tonight.current && !tonight.ready) preloadItem(tonight.items[0]); }
   $('#slRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) playSong(Number(b.dataset.i)); });
-  $('#slSel').addEventListener('change', (e) => loadSetlist(e.target.value));
+  $('#slSel').addEventListener('change', (e) => { if (e.target.value) loadSetlist(e.target.value); });
   setInterval(() => { if (songOn && tonight.current) { tonight.secs[tonight.current] = (tonight.secs[tonight.current] || 0) + 1; tonight.total++; renderTonight(); } }, 1000);
-  (async () => { try { const d = await fpFetchJson('/api/setlists'); $('#slSel').innerHTML = d.setlists.map((n) => `<option>${esc(n)}</option>`).join(''); if (d.setlists.length) await loadSetlist(d.setlists[0]); else renderTonight(); } catch { renderTonight(); } })();
+  (async () => {
+    const sel = $('#slSel');
+    try {
+      const d = await fpFetchJson('/api/setlists');
+      sel.innerHTML = d.setlists.length ? d.setlists.map((n) => `<option>${esc(n)}</option>`).join('') : '<option value="">(no set lists: add a .txt file to setlists/)</option>';
+      if (d.setlists.length) await loadSetlist(d.setlists[0]); else renderTonight();
+    } catch (e) {
+      sel.innerHTML = '<option value="">(set lists unavailable: restart the server)</option>'; /* an older server has no /api/setlists: the select would be empty and would not open */
+      renderTonight();
+    }
+  })();
   $('#startSong').addEventListener('click', startSong);
   $('#regen').addEventListener('click', async () => { const k = $('#key').value, s0 = seed; key = k; varSeed.clear(); seed = Math.floor(Math.random() * 1e6); if (!(await regenerate(cfg.tempo, 'New variation', $('#regen')))) seed = s0; else saveSettingsSoon(); });
   $('#key').addEventListener('change', async () => { const prev = key; key = $('#key').value; if (!(await regenerate(cfg.tempo, `Key ${key}`, $('#key')))) { key = prev; $('#key').value = prev; } });
