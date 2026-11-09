@@ -178,6 +178,7 @@
   .tab { padding:9px 22px; border-radius:10px 10px 0 0; color:#a3abd1; font-weight:500; cursor:pointer; border:1px solid transparent; border-bottom:0; margin-bottom:-1px; } .tab:hover { color:#fff; } .tab.on { background:#151b3a; color:#fff; font-weight:600; border-color:var(--line); }
   #topbar .pill { margin:0; } #mixerBtn { display:none; } body[data-tab="perform"] #mixerBtn { display:inline-flex; }
   #cfg { position:fixed; left:0; right:0; top:48px; bottom:0; z-index:50; background:var(--bg); overflow:auto; padding:14px 16px 24px; display:none; } body[data-tab="configure"] #cfg { display:block; }
+  .phase { display:flex; align-items:baseline; gap:10px; padding:0 2px; } .phase b { font-size:20px; letter-spacing:.04em; } .phase span { color:var(--muted); font-size:12px; }
   .cfgcols { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px; align-items:start; } .cfgcol { display:flex; flex-direction:column; gap:14px; min-width:0; }
   #cfg .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:10px; min-width:0; }
   #cfg .bt { font-weight:700; font-size:13px; display:flex; align-items:center; gap:8px; } #cfg .bs { margin-left:auto; display:flex; gap:6px; align-items:center; } #cfg .bn { color:var(--muted); font-size:12px; } #cfg .bs2 { display:flex; gap:6px; }
@@ -284,8 +285,8 @@
 </main>
 <section id="cfg" aria-label="Configure">
   <div class="cfgcols">
-    <div class="cfgcol">
-      <div class="box"><div class="bt">Step I · Song</div>
+    <div class="cfgcol"><div class="phase"><b>Explore</b><span>Choose the song and its sound</span></div>
+<div class="box"><div class="bt">Step I · Song</div>
         <div id="songNote" class="bn">Choose a MusicXML file, or use the built-in progression. A file fills Key, Meter and Tempo; you can still change them. The progression runs endlessly; the gong ends the show.</div>
   <div id="xmlBox">
     <span class="label">Chord chart (MusicXML)</span>
@@ -318,14 +319,7 @@
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lushVerb" checked><span>Lush reverb</span></label>
   </div>
       </div>
-      <div class="box"><div class="bt">Step IV · Set list<span class="bs"><select id="slEdSel" title="Set lists are text files in setlists/"></select><button id="slEdNew" type="button">New…</button><button id="slEdSave" type="button">Save</button></span></div>
-        <div id="slEdRows"></div>
-        <div class="bs2"><select id="slEdAdd"></select><button id="slEdAddBtn" type="button">Add song</button></div>
-        <div class="bn">A set list is a text file ordering fingerprints. Perform shows only the names.</div>
-      </div>
-    </div>
-    <div class="cfgcol">
-      <div class="box"><div class="bt">Step II · Kit, instruments and templates</div>
+<div class="box"><div class="bt">Step II · Kit, instruments and templates</div>
   <section><div class="label dh">Sample pack</div>
     <button id="packBtn" title="Browse and switch sample packs"><span class="label">Sample pack</span><b id="packName">–</b><span class="go">Browse packs…</span></button>
     <div id="packStatus"></div>
@@ -342,8 +336,8 @@
 </div>
       </div>
     </div>
-    <div class="cfgcol">
-      <div class="box"><div class="bt">Step III · Fingerprint (whole engine state)</div>
+    <div class="cfgcol"><div class="phase"><b>Plan</b><span>Save it, then order the evening</span></div>
+<div class="box"><div class="bt">Step III · Fingerprint (whole engine state)</div>
 <div id="fps">
   <div class="sheet" role="dialog" aria-label="Fingerprints">
     <header>
@@ -355,11 +349,18 @@
   </div>
 </div>
       </div>
-      <div class="box"><div class="bt">Sound Check A · Live instrument</div>
+<div class="box"><div class="bt">Step IV · Set list<span class="bs"><select id="slEdSel" title="Set lists are text files in setlists/"></select><button id="slEdNew" type="button">New…</button><button id="slEdSave" type="button">Save</button></span></div>
+        <div id="slEdRows"></div>
+        <div class="bs2"><select id="slEdAdd"></select><button id="slEdAddBtn" type="button">Add song</button></div>
+        <div class="bn">A set list is a text file ordering fingerprints. Perform shows only the names.</div>
+      </div>
+    </div>
+    <div class="cfgcol"><div class="phase"><b>Play</b><span>Check the instrument and the server</span></div>
+<div class="box"><div class="bt">Sound Check A · Live instrument</div>
         <div class="bn">Start and stop the live input from the Live input row on Perform. Input, channel, level and noise clean-up are here.</div>
         <div id="scA"></div>
       </div>
-      <div class="box"><div class="bt">Sound Check B · Server</div>
+<div class="box"><div class="bt">Sound Check B · Server</div>
   <section><div class="label dh">Daqian 大千 · join from a phone</div>
     <div id="urls"></div>
     <div id="qr" title="Scan with a phone camera" style="background:#fff;padding:8px;border-radius:8px;width:150px;margin-top:8px"></div>
