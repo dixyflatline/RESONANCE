@@ -199,6 +199,41 @@
   #pplHist .ib { display:flex; align-items:center; gap:10px; font-size:12px; margin:3px 0; } #pplHist .ib span { width:130px; } #pplHist .ib em { flex:1; height:8px; background:#0f1322; border-radius:4px; overflow:hidden; } #pplHist .ib u { display:block; height:100%; background:#7aa2ff; } #pplHist .ib b { width:56px; text-align:right; font-weight:400; color:var(--muted); }
   #pplHist table { width:100%; border-collapse:collapse; font-size:12px; } #pplHist th, #pplHist td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); } #pplHist th { color:var(--muted); font-weight:400; } #pplHist tr.tn td { color:#7aa2ff; } #people .sheet { width:min(1100px,100%); } #pplClose { display:none; }
 #bpmRow{display:flex;align-items:center;gap:4px}#bpmRow input{flex:1;min-width:0}#bpmRow button{width:40px;padding:6px 0;font-size:20px;line-height:1}#bpmNow{font-size:26px;margin-left:6px;vertical-align:middle}#bpmTgt{margin-left:8px}
+
+  /* ===== design pass: the look of the Engine Page mockups ===== */
+  @font-face { font-family:Inter; src:url(vendor/inter-latin.woff2) format("woff2"); font-weight:100 900; font-style:normal; font-display:swap; }
+  :root { --bg:#0b0e1c; --panel:#121733; --line:#232a4d; --text:#e8ebff; --muted:#a3abd1; --accent:#7aa2ff; }
+  html, body { font-family:Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #topbar { height:52px; gap:28px; } #topbar .brand { font-size:15px; } #topbar .pill { font-size:12px; padding:5px 12px; background:transparent; color:#c4cae8; } #topbar .pill i { display:none; }
+  #gatePill { order:2; } #srvPill { order:3; } #pplSum b span { display:inline; font-size:inherit; color:inherit; } #chClock, #chClock span { color:#fff; } #chNext:empty { visibility:hidden; }
+  #topbar .pill.onair { background:#3a1512; color:#ffb3ab; padding:5px 14px; } #topbar .pill.gate.closed { color:#ffd9a8; background:#2a2014; }
+  #stopTop { display:none; padding:6px 18px; border-radius:8px; border:2px solid #ff8a7d; background:#b3261e; color:#fff; font-weight:800; font-size:13px; letter-spacing:.08em; cursor:pointer; } body[data-tab="perform"] #stopTop { display:inline-block; } #stopTop:hover { filter:brightness(1.12); }
+  /* People */
+  #people { position:fixed; left:0; right:0; top:48px; bottom:0; z-index:50; background:var(--bg); overflow:auto; padding:14px 16px 18px; display:flex; flex-direction:column; gap:14px; backdrop-filter:none; align-items:stretch; justify-content:flex-start; } #people[hidden] { display:none; }
+  #pplSum { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:14px; padding:0; } #pplSum div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 14px; min-height:82px; }
+  #pplSum span { display:block; color:var(--muted); font-size:12px; } #pplSum b { display:block; font-size:34px; line-height:1.15; font-weight:700; } #pplSum small { color:var(--muted); font-size:12px; display:block; }
+  .ppgrid { display:grid; grid-template-columns:minmax(0,1fr) 430px; gap:14px; align-items:start; } .ppside { display:flex; flex-direction:column; gap:14px; min-width:0; }
+  .ppcard { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; min-width:0; } .ppcard > header { display:flex; align-items:baseline; gap:10px; margin-bottom:8px; padding:0; border:0; } .ppcard h2 { margin:0; font-size:16px; } .ppcard header small { color:var(--muted); font-size:12px; flex:1; } .ppcard header a { color:var(--accent); font-size:12px; cursor:pointer; }
+  .pphead, #pplRows .prow { display:grid; grid-template-columns:118px 92px minmax(0,1fr) 150px 128px 92px 70px; gap:10px; align-items:center; } .pphead { color:var(--muted); font-size:11px; padding:0 10px 4px 14px; }
+  #pplRows { padding:0; overflow:visible; display:block; } #pplRows .prow { padding:6px 10px; border:1px solid var(--line); border-left:4px solid var(--c,#888); border-radius:8px; background:#0e1329; margin-bottom:6px; font-size:12px; } #pplRows .prow.idle { opacity:.55; }
+  #pplRows .pn { flex:none; } #pplRows .pn b { display:block; font-size:15px; color:var(--c); } #pplRows .pn small { color:var(--muted); font-size:11px; } .pt i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  .chip { display:inline-block; border:1px solid var(--line); background:#151b3a; border-radius:99px; padding:1px 9px; font-size:11px; margin:0 4px 2px 0; color:#d6dbf5; }
+  .pbz { display:flex; align-items:center; gap:8px; } .pbz em { flex:1; height:8px; background:#1a2040; border-radius:4px; overflow:hidden; } .pbz u { display:block; height:100%; background:var(--c); border-radius:4px; } .pbz span { width:46px; text-align:right; color:#d6dbf5; }
+  .ptm b { display:block; font-weight:500; color:#e8ebff; } .ptm small { font-size:11px; color:var(--muted); } .ptm small.good { color:#5fd39a; } .ptm small.fast { color:#e8a33d; }
+  .mp { display:inline-block; padding:3px 12px; border-radius:99px; font-size:11px; font-weight:700; } .mp.Intense { background:#4a1f24; color:#ff9a8f; } .mp.Playful { background:#174a33; color:#7fe0ae; } .mp.Calm { background:#18386a; color:#9cc2ff; } .mp.Searching { background:#4a3a12; color:#f0c15a; } .mp.Idle { background:#262b42; color:#8a93b4; }
+  #pplRows .prow button { background:transparent; border:1px solid var(--c); color:var(--c); border-radius:8px; padding:5px 0; font-weight:600; cursor:pointer; }
+  .ppphone { display:flex; gap:14px; align-items:center; border:1px dashed #2f3a78; border-radius:10px; padding:10px 14px; margin-top:6px; font-size:12px; color:#d6dbf5; } .ppphone .ph { flex:none; width:44px; height:72px; border:2px solid #ff6fae; border-radius:10px; box-shadow:0 0 14px #ff6fae66; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; font-size:9px; color:#ff9ccb; } .ppphone .ph i { width:20px; height:20px; border-radius:50%; background:#ff6fae; }
+  .ppfoot { color:var(--muted); font-size:11px; margin:8px 2px 0; }
+  .bars { display:flex; align-items:flex-end; gap:2px; height:96px; } .bars i { flex:1; border-radius:2px 2px 0 0; min-height:2px; } .bl { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:4px; } .lg { display:flex; gap:12px; flex-wrap:wrap; font-size:11px; color:#d6dbf5; margin-top:8px; } .lg i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; }
+  .ob { display:grid; grid-template-columns:92px minmax(0,1fr) 62px; gap:10px; align-items:center; font-size:12px; margin:5px 0; } .ob em { height:8px; background:#1a2040; border-radius:4px; overflow:hidden; } .ob u { display:block; height:100%; background:#5b8dff; border-radius:4px; } .ob b { font-weight:400; color:var(--muted); text-align:right; }
+  .ht { width:100%; border-collapse:collapse; font-size:12px; } .ht th { text-align:left; color:var(--muted); font-weight:400; padding:3px 4px; } .ht td { padding:7px 4px; } .ht tr.tn td { font-weight:700; } .mixbar { display:flex; height:10px; width:150px; border-radius:3px; overflow:hidden; }
+  /* Chords */
+  #vChords { padding:0; gap:0; background:var(--bg); }
+  #chHead { padding:16px 28px 8px; align-items:flex-end; } #chHead > div:first-child { display:flex; align-items:baseline; gap:22px; min-width:0; } #chTitle { font-size:38px; font-weight:700; white-space:nowrap; } #chInfo { font-size:18px; margin:0; color:var(--muted); }
+  #chClock { display:flex; gap:28px; align-items:baseline; font-size:30px; font-weight:700; white-space:nowrap; } #chClock i { font-style:normal; color:#8f9ad6; }
+  #chGrid { margin:0 28px; gap:0; border-top:1px solid var(--line); border-left:1px solid var(--line); grid-auto-rows:minmax(110px,1fr); }
+  .chc { border-radius:0; border:0; border-right:1px solid var(--line); border-bottom:1px solid var(--line); border-left:3px solid #2b3570; background:var(--bg); padding:10px 14px; } .chc.now { background:#1f2a66; border-left-color:#7aa2ff; } .chc .bn { font-size:15px; color:var(--muted); }
+  #chFoot { display:flex; gap:16px; padding:14px 28px 16px; border-top:1px solid var(--line); margin-top:0; } #chNext, #chNote { flex:1; border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:16px; color:#d6dbf5; min-height:42px; } #chNote { border-color:#8a6a2a; color:#f0c15a; } #chNote:empty { visibility:hidden; }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
 </head>
@@ -213,6 +248,7 @@
   <div class="brand">RESONANCE</div>
   <nav class="tabs"><a class="tab" data-tab="configure">Configure</a><a class="tab on" data-tab="perform">Perform</a><a class="tab" data-tab="chords">Chords</a><a class="tab" data-tab="people">People</a><a class="tab" data-tab="licks">Licks</a></nav>
   <span style="flex:1"></span>
+  <button id="stopTop" type="button" title="Stops every instrument with a 1 second fade. Stays on air. Pick a song in Tonight to start again.">STOP ALL</button>
   <button id="mixerBtn" class="pill" type="button" title="Mixer: each fader is the loudest the audience can make that instrument">Mixer</button>
   <span style="display:flex;gap:8px;align-items:center"><span id="onAirPill" class="pill onair" hidden title="The audio engine is live"><i></i><span>● ON AIR</span></span><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button></span>
   <button id="menuBtn" hidden aria-label="Menu">☰</button><button id="peopleBtn" hidden type="button">People</button>
@@ -397,14 +433,23 @@
 <section id="vChords" aria-label="Chords">
   <div id="chHead"><div><div id="chTitle">–</div><div id="chInfo"></div></div><div id="chClock"></div></div>
   <div id="chGrid"></div>
-  <div id="chNext"></div>
+  <div id="chFoot"><div id="chNext"></div><div id="chNote"></div></div>
 </section>
 <div id="people" hidden>
-  <div class="sheet" role="dialog" aria-label="People">
-    <header><h2>People<small>Everyone in the room right now. Find makes that phone glow softly in its color so you can spot who it is.</small></h2><button id="pplClose" type="button">Close</button></header>
-    <div id="pplSum"></div>
-    <div id="pplRows"></div>
-    <div id="pplHist"></div>
+  <div id="pplSum"></div>
+  <div class="ppgrid">
+    <section class="ppcard">
+      <header><h2>Who is doing what</h2><small>Last 3 minutes. Sorted by how busy.</small><a id="pplShow"></a></header>
+      <div class="pphead"><span>Person</span><span>Where</span><span>Doing</span><span>Busy</span><span>Tempo</span><span>Mood (guess)</span><span>Find</span></div>
+      <div id="pplRows"></div>
+      <div class="ppphone"><div class="ph">Name<i></i></div><div><b>On her phone.</b> Her name and color sit in a corner all the time. Find makes the whole screen glow softly in her color for 5 seconds (no vibration). Where comes from the QR code she joined with: five color-coded QR codes, one per table (Table 1 to 5).</div></div>
+      <p class="ppfoot">Busy = pad moves and taps per minute. Tempo = how fast their finger changes direction on the pad, turned into BPM and compared with the song. Mood is a guess from speed and how regular it is. It is not measured.</p>
+    </section>
+    <div class="ppside">
+      <section class="ppcard"><header><h2>The room tonight</h2><small>Bar height: how busy. Color: dominant mood.</small></header><div id="pplRoom"></div></section>
+      <section class="ppcard"><header><h2>Who is on what</h2></header><div id="pplOn"></div></section>
+      <section class="ppcard"><header><h2>History</h2><small>Tonight against earlier shows</small></header><div id="pplHist"></div></section>
+    </div>
   </div>
 </div>
 <div id="packs" hidden>

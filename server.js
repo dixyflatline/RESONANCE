@@ -491,7 +491,7 @@ function broadcast(msg) { const s = JSON.stringify(msg); for (const ws of wss.cl
 function broadcastState() { broadcast(snapshot()); }
 /* Room tempo and mood (guesses): how fast a person's finger changes direction on the pad (cycles per minute, like a tempo) and how fast it moves.
    Compared with the song: moving in time with the beat (or half or double) is "Locked in"; fast and wild is "Excited"; slow is "Calm"; else "Exploring"; no touch for 30 s is "Listening". */
-let songBpm = 0;
+let songBpm = 0, songBpmAt = 0; // the engine's tempo, from its beat clock (the pack's tempo when no beat clock has run for 10 s)
 function trackMove(ws, m, now) {
   const mv = ws.mv || (ws.mv = { p: {}, s: {}, rev: [], dist: [], t: 0 });
   if (now - mv.t > 1000) { mv.p = {}; mv.s = {}; } // a new touch: no jump from the old spot
@@ -508,10 +508,11 @@ function trackMove(ws, m, now) {
   if (mv.dist.length > 600) mv.dist.splice(0, mv.dist.length - 600);
 }
 function moodOf(wig, spd, last, now) {
-  if (!last || now - last > 30000) return 'Listening';
-  if (wig && songBpm && spd > 0.05) { const r = wig / songBpm; if ([0.5, 1, 2].some((k) => Math.abs(r / k - 1) < 0.15)) return 'Locked in'; }
-  if (spd > 1.2) return 'Excited';
-  return spd < 0.25 ? 'Calm' : 'Exploring';
+  const songBpm_ = (now - songBpmAt < 10000 && songBpm) ? songBpm : ((active && active.tempo) || 0); /* Playful: moving with the song; Intense: fast or wild; Searching: moving without a clear beat; Calm: slow; Idle: no touch for a minute */
+  if (!last || now - last > 60000) return 'Idle';
+  if (wig && songBpm_ && spd > 0.05) { const r = wig / songBpm_; if ([0.5, 1, 2].some((k) => Math.abs(r / k - 1) < 0.15)) return 'Playful'; }
+  if (spd > 1.2) return 'Intense';
+  return spd < 0.25 ? 'Calm' : 'Searching';
 }
 function peopleList() { /* the room for the People view: who, where, what they hold, how busy */
   const now = Date.now(), out = [];
@@ -530,18 +531,26 @@ setInterval(() => { for (const ws of wss.clients) if (ws.role === 'engine' && ws
 /* People history: every 10 s while anyone is in the room one sample is kept (people, active, holding a pad, actions per minute, pads held per instrument).
    One evening is one file in history/; a gap of 30 minutes with nobody in the room starts a new one. */
 const HIST_DIR = path.join(__dirname, 'history');
-const showHist = { start: 0, last: 0, samples: [], file: null, dirty: false };
+const showHist = { start: 0, last: 0, samples: [], file: null, dirty: false, seen: new Set() };
 function histFlush() { if (!showHist.dirty || !showHist.file) return; try { fs.mkdirSync(HIST_DIR, { recursive: true }); const f = path.join(HIST_DIR, showHist.file); fs.writeFileSync(f + '.tmp', JSON.stringify({ start: showHist.start, samples: showHist.samples })); fs.renameSync(f + '.tmp', f); showHist.dirty = false; } catch (e) { log('history not saved: ' + e.message); } }
 function histSample() {
   const now = Date.now(), list = peopleList();
   if (!list.length) return;
-  if (!showHist.start || now - showHist.last > 1800000) { histFlush(); showHist.start = now; showHist.samples = []; showHist.file = 'show-' + new Date(now).toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.json'; }
+  if (!showHist.start || now - showHist.last > 1800000) { histFlush(); showHist.start = now; showHist.samples = []; showHist.seen = new Set(); showHist.file = 'show-' + new Date(now).toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.json'; }
   const inst = {}; for (const p of list) for (const id of p.holds) inst[id] = (inst[id] || 0) + 1;
-  showHist.samples.push({ mo: list.reduce((m, p) => { m[p.mood] = (m[p.mood] || 0) + 1; return m; }, {}), t: now, n: list.length, a: list.filter((p) => now - p.last < 30000).length, h: list.filter((p) => p.holds.length).length, b: list.reduce((x, p) => x + p.busy, 0), inst });
+  for (const p of list) showHist.seen.add(p.cid);
+  showHist.samples.push({ j: showHist.seen.size, mo: list.reduce((m, p) => { m[p.mood] = (m[p.mood] || 0) + 1; return m; }, {}), t: now, n: list.length, a: list.filter((p) => now - p.last < 30000).length, h: list.filter((p) => p.holds.length).length, b: list.reduce((x, p) => x + p.busy, 0), inst });
   if (showHist.samples.length > 3000) showHist.samples.shift();
   showHist.last = now; showHist.dirty = true;
 }
-function histSummary(o) { const s = o && o.samples; if (!s || !s.length) return null; return { start: o.start, minutes: Math.max(1, Math.round((s[s.length - 1].t - o.start) / 60000)), peak: Math.max(...s.map((x) => x.n)), avgBusy: Math.round(s.reduce((a, x) => a + x.b, 0) / s.length), peakBusy: Math.max(...s.map((x) => x.b)), mood: (() => { const c = {}; for (const x of s) for (const [k, v] of Object.entries(x.mo || {})) if (k !== 'Listening') c[k] = (c[k] || 0) + v; const t = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return t ? t[0] : null; })() }; }
+function histSummary(o) {
+  const s = o && o.samples; if (!s || !s.length) return null;
+  const mix = {}; let tot = 0; for (const x of s) for (const [k, v] of Object.entries(x.mo || {})) { const m = ({ 'Locked in': 'Playful', Excited: 'Intense', Exploring: 'Searching', Listening: 'Idle' })[k] || k; mix[m] = (mix[m] || 0) + v; tot += v; }
+  for (const k of Object.keys(mix)) mix[k] = Math.round(100 * mix[k] / tot);
+  const top = Object.entries(mix).filter(([k]) => k !== 'Idle').sort((a, b) => b[1] - a[1])[0], last = s[s.length - 1], j = Math.max(...s.map((x) => x.j || 0), 1);
+  return { start: o.start, minutes: Math.max(1, Math.round((last.t - o.start) / 60000)), peak: Math.max(...s.map((x) => x.n)), avgBusy: Math.round(s.reduce((a, x) => a + x.b, 0) / s.length), peakBusy: Math.max(...s.map((x) => x.b)), busyPP: Math.round(s.reduce((a, x) => a + (x.n ? x.b / x.n : 0), 0) / s.length), stayed: x_stay(s, j), mix, mood: top ? top[0] : null };
+}
+function x_stay(s, j) { const n = s[s.length - 1].n; return j > 1 || (s[0].j || 0) > 0 ? Math.min(100, Math.round(100 * n / Math.max(j, 1))) : 100; }
 function histPast() { try { return fs.readdirSync(HIST_DIR).filter((f) => /^show-.*\.json$/.test(f) && f !== showHist.file).sort().slice(-10).reverse().map((f) => { try { return histSummary(JSON.parse(fs.readFileSync(path.join(HIST_DIR, f), 'utf8'))); } catch { return null; } }).filter(Boolean); } catch { return []; } }
 setInterval(histSample, 10000).unref(); setInterval(histFlush, 60000).unref(); process.on('exit', histFlush); for (const sg of ['SIGINT', 'SIGTERM']) process.on(sg, () => process.exit(0)); // a stop or restart keeps the evening so far
 let lastLocksSig = ''; /* pad locks start with high-rate xy (no state push) and end by timeout: tell the engine page when who-holds-what changes */
@@ -823,7 +832,7 @@ function onMessage(ws, data) {
       if (msg.type === 'find') { for (const c of wss.clients) if (c.role === 'client' && c.cid === msg.cid) send(c, { type: 'find', color: c.color || null }); return; } // a soft glow in that phone's colour
       if (ws !== engineSocket && (msg.type === 'playing' || msg.type === 'tick' || msg.type === 'reseed')) return; // a standby page is not the engine
       if (msg.type === 'playing') { state.playing = new Set(msg.playing.map(Number)); broadcastState(); checkKit(); }
-      else if (msg.type === 'tick') { if (Number(msg.bpm) > 0) songBpm = Number(msg.bpm); broadcast(msg); } // beat clock for client UIs (and the tempo the room is compared with)
+      else if (msg.type === 'tick') { if (Number(msg.bpm) > 0) { songBpm = Number(msg.bpm); songBpmAt = Date.now(); } broadcast(msg); } // beat clock for client UIs (and the tempo the room is compared with)
       else if (msg.type === 'sched') { // a layer was scheduled to come in at this beat: the phones' piano roll marks it
         if (ws !== engineSocket || !msg.at || typeof msg.at !== 'object') return;
         const s = JSON.stringify({ type: 'sched', at: msg.at }); for (const c of wss.clients) if (c.role === 'client') send(c, s);

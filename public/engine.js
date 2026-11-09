@@ -243,54 +243,77 @@
       tag.textContent = L.name; tag.style.setProperty('--h', L.color || '#fff');
     });
   }
-  /* People view: the room, live. The server sends the list every 2 s while it is open. */
+  /* People view: the room, live (design: five tiles, who is doing what, the room tonight, who is on what, history). The server sends the list every 2 s while it is open. */
   const TABLE_COL = { 1: '#e0655a', 2: '#e8a33d', 3: '#5fd39a', 4: '#7aa2ff', 5: '#b48cff' };
-  const MOOD_COL = { 'Locked in': '#5fd39a', Excited: '#e0655a', Exploring: '#7aa2ff', Calm: '#b48cff', Listening: '#4a5068' };
-  let pplList = [];
-  function renderPeople() {
-    const now = Date.now(), esc = (x) => String(x).replace(/[<>&"]/g, ''), stemName = (id) => { const d = cfg && cfg.stems && cfg.stems.find((x) => x.id === Number(id)); return d ? d.name : ''; };
-    const rows = [...pplList].sort((a, b) => b.busy - a.busy || a.name.localeCompare(b.name));
-    const active = rows.filter((p) => now - p.last < 30000).length, tables = new Set(rows.map((p) => p.table).filter((t) => t != null)).size, holding = rows.filter((p) => p.holds && p.holds.length).length;
-    const wigs = rows.filter((p) => p.wig).map((p) => p.wig).sort((a, b) => a - b), roomT = wigs.length ? wigs[Math.floor(wigs.length / 2)] : null, mc = {};
-    for (const p of rows) if (p.mood && p.mood !== 'Listening') mc[p.mood] = (mc[p.mood] || 0) + 1;
-    const roomM = Object.entries(mc).sort((a, b) => b[1] - a[1])[0];
-    $('#pplSum').innerHTML = [['In the room', rows.length], ['Active in 30 s', active], ['Holding a pad', holding], ['Tables seated', tables], [`Room moves at (song ${cfg ? cfg.tempo : '–'} BPM)`, roomT ? '~' + roomT + ' BPM' : '–'], ['Room mood (a guess)', roomM ? `<span style="color:${MOOD_COL[roomM[0]]}">${roomM[0]}</span>` : 'Quiet']].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('');
-    $('#pplRows').innerHTML = rows.length ? rows.map((p) => {
-      const col = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#888', tc = TABLE_COL[p.table] || '#555', ago = p.last ? Math.round((now - p.last) / 1000) : null;
-      return `<div class="prow" style="--c:${col}"><span class="pn">${esc(p.name)}<small>joined ${Math.max(0, Math.round((now - p.joined) / 60000))} min ago · <b style="font-weight:400;color:${MOOD_COL[p.mood] || '#888'}">${esc(p.mood || '')}</b>${p.wig ? ' · ~' + p.wig + ' BPM' : ''}</small></span><span class="pt">${p.table != null ? `<i style="background:${tc}"></i>Table ${p.table}` : '<span style="color:var(--muted)">no table</span>'}</span><span class="ph">${p.holds && p.holds.length ? 'Playing: ' + p.holds.map(stemName).map(esc).join(', ') : ago != null ? `Last: ${esc(stemName(p.stem) || 'a pad')}, ${ago < 90 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago` : 'Listening'}</span><span class="pb"><em><u style="width:${Math.min(100, p.busy * 4)}%"></u></em>${p.busy}/min</span>${p.sim ? '<span style="width:56px"></span>' : `<button type="button" data-find="${esc(p.cid)}">Find</button>`}</div>`;
-    }).join('') : '<div style="color:var(--muted);padding:14px">Nobody has joined yet.</div>';
+  const MOOD_COL = { Calm: '#5b8dff', Playful: '#5fd39a', Intense: '#e0655a', Searching: '#e8a33d', Idle: '#4a5068' }, MOOD_OLD = { 'Locked in': 'Playful', Excited: 'Intense', Exploring: 'Searching', Listening: 'Idle' };
+  const moodOf = (m) => MOOD_OLD[m] || m;
+  let pplList = [], histData = null, pplAll = true;
+  const esc2 = (x) => String(x).replace(/[<>&"]/g, '');
+  const sinceMS = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const stemNameOf = (id) => { const d = cfg && cfg.stems && cfg.stems.find((x) => x.id === Number(id)); return d ? d.name : ''; };
+  function relTempo(p, now) { /* this person's movement tempo against the song */
+    const song = cfg ? cfg.tempo : 0;
+    if (!p.last || now - p.last > 60000) return { bpm: '–', txt: p.last ? `no movement for ${Math.max(1, Math.round((now - p.last) / 60000))} min` : 'not moved yet', cls: '' };
+    if (!p.wig) return { bpm: '–', txt: 'barely moving', cls: '' };
+    const r = song ? p.wig / song : 1;
+    if (p.mood === 'Playful') return { bpm: p.wig + ' BPM', txt: 'with the song', cls: 'good' };
+    return { bpm: p.wig + ' BPM', txt: r > 1.15 ? 'faster than the song' : r > 0.85 ? 'with the song' : r > 0.7 ? 'a little slower' : r > 0.4 ? 'slower' : 'much slower', cls: r > 1.15 ? 'fast' : r > 0.85 ? 'good' : '' };
   }
-  /* People history: the evening so far (people in the room and actions per minute, every 10 s), who played what, and earlier shows to compare with. */
-  let histData = null;
+  function renderPeople() {
+    const now = Date.now(), rows = [...pplList].map((p) => ({ ...p, mood: moodOf(p.mood) }));
+    rows.sort((a, b) => (a.sim - b.sim) || b.busy - a.busy || a.name.localeCompare(b.name));
+    const sims = rows.filter((p) => p.sim).length, active = rows.filter((p) => now - p.last < 60000).length;
+    const wigs = rows.filter((p) => p.wig).map((p) => p.wig).sort((a, b) => a - b), roomT = wigs.length ? wigs[wigs.length >> 1] : null, song = cfg ? cfg.tempo : 0, mc = {};
+    for (const p of rows) mc[p.mood] = (mc[p.mood] || 0) + 1;
+    const live = Object.entries(mc).filter(([k]) => k !== 'Idle').sort((a, b) => b[1] - a[1]), nonIdle = live.reduce((a, [, v]) => a + v, 0);
+    const rel = roomT && song ? (roomT / song > 1.15 ? 'a little fast' : roomT / song > 0.85 ? 'in time' : roomT / song > 0.7 ? 'a little relaxed' : 'relaxed') : '';
+    const S = (histData && histData.samples) || [], lastS = S[S.length - 1], j = lastS && lastS.j ? lastS.j : 0;
+    const tiles = [
+      ['In the room', rows.length, `${rows.length - sims} phones, ${sims} simulated`],
+      ['Active now', active, 'moved a pad in the last minute'],
+      ['Room tempo', roomT || '–', roomT ? `BPM of movement. Song is ${song}: ${rel}` : 'nobody is moving yet'],
+      ['Room mood', live.length ? `<span style="color:${MOOD_COL[live[0][0]]}">${live[0][0]}</span>` : 'Quiet', live.length ? live.slice(0, 3).map(([k, v]) => `${k} ${Math.round(100 * v / Math.max(1, rows.length))}%`).join(' · ') : 'a guess from movement'],
+      ['Stayed since the start', j ? Math.round(100 * rows.length / j) + '%' : '–', j ? `${Math.max(0, j - rows.length)} left, ${j} joined` : 'counted once people join'],
+    ];
+    $('#pplSum').innerHTML = tiles.map(([l, v, s]) => `<div><span>${l}</span><b>${v}</b><small>${s}</small></div>`).join('');
+    const shown = pplAll ? rows : rows.filter((p) => p.mood !== 'Idle');
+    $('#pplShow').textContent = `Show: ${pplAll ? 'all ' + rows.length : 'active ' + shown.length}`;
+    $('#pplRows').innerHTML = shown.length ? shown.map((p) => {
+      const col = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#888', tc = TABLE_COL[p.table] || '#555', rt = relTempo(p, now), doing = p.holds && p.holds.length ? p.holds : (p.stem != null && now - p.last < 180000 ? [p.stem] : []);
+      return `<div class="prow${p.mood === 'Idle' ? ' idle' : ''}" style="--c:${col}"><span class="pn"><b>${esc2(p.name)}</b><small>${p.sim ? 'simulated' : 'phone'} · ${sinceMS(now - p.joined)}</small></span><span class="pt">${p.table != null ? `<i style="background:${tc}"></i>Table ${p.table}` : '<span style="color:var(--muted)">' + (p.sim ? 'Sim' : 'no table') + '</span>'}</span><span class="pd">${doing.map((id) => `<span class="chip">${esc2(stemNameOf(id) || 'a pad')}</span>`).join('')}</span><span class="pbz"><em><u style="width:${Math.min(100, p.busy * 2)}%"></u></em><span>${p.busy}/min</span></span><span class="ptm"><b>${rt.bpm}</b><small class="${rt.cls}">${rt.txt}</small></span><span><span class="mp ${p.mood}">${p.mood}</span></span>${p.sim ? '<span></span>' : `<button type="button" data-find="${esc2(p.cid)}">Find</button>`}</div>`;
+    }).join('') : '<div style="color:var(--muted);padding:14px">Nobody has joined yet.</div>';
+    /* who is on what, right now */
+    const on = {}; for (const p of rows) for (const id of (p.holds || [])) on[id] = (on[id] || 0) + 1;
+    const top = Object.entries(on).sort((a, b) => b[1] - a[1]);
+    $('#pplOn').innerHTML = top.length ? top.map(([id, n]) => `<div class="ob"><span>${esc2(stemNameOf(id) || 'Pad ' + id)}</span><em><u style="width:${Math.round(100 * n / top[0][1])}%"></u></em><b>${n} ${n === 1 ? 'person' : 'people'}</b></div>`).join('') : '<div style="color:var(--muted);font-size:12px">Nobody is holding a pad right now.</div>';
+  }
+  const domMood = (arr) => { const c = {}; for (const x of arr) for (const [k, v] of Object.entries(x.mo || {})) { const m = moodOf(k); c[m] = (c[m] || 0) + v; } const t = Object.entries(c).filter(([k]) => k !== 'Idle').sort((a, b) => b[1] - a[1])[0]; return t ? t[0] : (Object.keys(c).length ? 'Idle' : null); };
+  function summarize(S, start) { /* tonight, in the same shape the server gives for earlier shows */
+    const mix = {}; let tot = 0; for (const x of S) for (const [k, v] of Object.entries(x.mo || {})) { const m = moodOf(k); mix[m] = (mix[m] || 0) + v; tot += v; }
+    for (const k of Object.keys(mix)) mix[k] = Math.round(100 * mix[k] / tot);
+    const l = S[S.length - 1], j = l && l.j ? l.j : 0;
+    return { start, minutes: Math.max(1, Math.round((l.t - start) / 60000)), peak: Math.max(...S.map((x) => x.n)), busyPP: Math.round(S.reduce((a, x) => a + (x.n ? x.b / x.n : 0), 0) / S.length), stayed: j ? Math.min(100, Math.round(100 * l.n / j)) : null, mix };
+  }
   function renderHistory() {
-    const d = histData, box = $('#pplHist'); if (!d || !box) return;
-    const esc = (x) => String(x).replace(/[<>&"]/g, ''), stemName = (id) => { const x = cfg && cfg.stems && cfg.stems.find((y) => y.id === Number(id)); return x ? x.name : 'Pad ' + id; };
-    const S = d.samples || [], fmtD = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-    const domMood = (arr) => { const c = {}; for (const x of arr) for (const [k, v] of Object.entries(x.mo || {})) if (k !== 'Listening') c[k] = (c[k] || 0) + v; const t = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return t ? t[0] : null; };
-    let html = '<h3>Tonight' + (S.length ? `<small>since ${new Date(d.start).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}, ${Math.max(1, Math.round((S[S.length - 1].t - d.start) / 60000))} min</small>` : '') + '</h3>';
-    if (S.length < 2) html += '<div style="color:var(--muted);font-size:12px">The timeline starts filling in once people are in the room (one point every 10 seconds).</div>';
+    const d = histData; if (!d) return; const S = d.samples || [], el = (id) => $(id); if (!el('#pplRoom')) return;
+    const hm = (min) => min >= 60 ? `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}` : `0:${String(min).padStart(2, '0')}`;
+    if (S.length < 2) el('#pplRoom').innerHTML = '<div style="color:var(--muted);font-size:12px;padding:8px 0">The chart fills in once people are in the room (one bar every 10 seconds).</div>';
     else {
-      const W = 1000, H = 130, t0 = S[0].t, t1 = S[S.length - 1].t, dt = Math.max(1, t1 - t0), maxB = Math.max(10, ...S.map((x) => x.b)), maxN = Math.max(5, ...S.map((x) => x.n));
-      const X = (t) => 8 + (W - 16) * (t - t0) / dt, yb = (v) => H - 14 - (H - 28) * v / maxB, yn = (v) => H - 14 - (H - 28) * v / maxN;
-      const area = `M${X(t0)},${H - 14} ` + S.map((x) => `L${X(x.t).toFixed(1)},${yb(x.b).toFixed(1)}`).join(' ') + ` L${X(t1)},${H - 14} Z`, line = S.map((x, i) => `${i ? 'L' : 'M'}${X(x.t).toFixed(1)},${yn(x.n).toFixed(1)}`).join(' ');
-      html += `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${area}" fill="#7aa2ff" fill-opacity=".3" stroke="#7aa2ff" stroke-width="1.5" vector-effect="non-scaling-stroke"/><path d="${line}" fill="none" stroke="#e8a33d" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
-      html += `<div class="hl"><span><i style="background:#7aa2ff"></i>Actions per minute (peak ${maxB === 10 && Math.max(...S.map((x) => x.b)) < 10 ? Math.max(...S.map((x) => x.b)) : maxB})</span><span><i style="background:#e8a33d"></i>People in the room (peak ${Math.max(...S.map((x) => x.n))})</span></div>`;
-      const use = {}; for (const x of S) for (const [id, c] of Object.entries(x.inst || {})) use[id] = (use[id] || 0) + c * 10;
-      const top = Object.entries(use).sort((a, b) => b[1] - a[1]).slice(0, 6);
-      const MC = MOOD_COL, runs = []; let pv = null;
-      for (const x of S) { const m = domMood([x]) || 'Listening'; if (pv && pv.m === m) pv.n++; else runs.push(pv = { m, n: 1 }); }
-      html += `<div style="display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:6px">${runs.map((r) => `<span style="flex:${r.n};background:${MC[r.m]}"></span>`).join('')}</div><div class="hl">${Object.keys(MC).map((k) => `<span><i style="background:${MC[k]}"></i>${k}</span>`).join('')}<span>(mood is a guess from how people move)</span></div>`;
-      html += '<h3>Who played what<small>time a pad was held by someone</small></h3>' + (top.length ? top.map(([id, sec]) => `<div class="ib"><span>${esc(stemName(id))}</span><em><u style="width:${Math.round(100 * sec / top[0][1])}%"></u></em><b>${sec >= 90 ? Math.round(sec / 60) + ' min' : sec + ' s'}</b></div>`).join('') : '<div style="color:var(--muted);font-size:12px">Nobody has held a pad yet.</div>');
+      const per = Math.max(1, Math.ceil(S.length / 60)), groups = []; for (let i = 0; i < S.length; i += per) groups.push(S.slice(i, i + per));
+      const maxB = Math.max(1, ...groups.map((g) => g.reduce((a, x) => a + x.b, 0) / g.length));
+      el('#pplRoom').innerHTML = `<div class="bars">${groups.map((g) => { const b = g.reduce((a, x) => a + x.b, 0) / g.length, m = domMood(g) || 'Idle'; return `<i style="height:${Math.max(3, Math.round(100 * b / maxB))}%;background:${MOOD_COL[m]}"></i>`; }).join('')}</div><div class="bl"><span>Start 0:00</span><span>${hm(Math.round((S[S.length >> 1].t - d.start) / 60000))}</span><span>Now ${hm(Math.round((S[S.length - 1].t - d.start) / 60000))}</span></div>`
+        + `<div class="lg">${(() => { const t = summarize(S, d.start).mix; return Object.keys(MOOD_COL).map((k) => `<span><i style="background:${MOOD_COL[k]}"></i>${k}${t[k] != null ? ' ' + t[k] + '%' : ''}</span>`).join(''); })()}</div>`;
     }
-    const tn = S.length ? { start: d.start, minutes: Math.max(1, Math.round((S[S.length - 1].t - d.start) / 60000)), peak: Math.max(...S.map((x) => x.n)), avgBusy: Math.round(S.reduce((a, x) => a + x.b, 0) / S.length), peakBusy: Math.max(...S.map((x) => x.b)), mood: domMood(S) } : null;
-    const rows = [tn && { ...tn, now: true }, ...(d.past || [])].filter(Boolean);
-    html += '<h3>Tonight against earlier shows</h3>' + (rows.length > (tn ? 1 : 0) || tn ? `<table><tr><th>Show</th><th>Length</th><th>Most people</th><th>Average actions/min</th><th>Peak actions/min</th><th>Mostly</th></tr>${rows.map((r) => `<tr${r.now ? ' class="tn"' : ''}><td>${r.now ? 'Tonight' : fmtD(r.start)}</td><td>${r.minutes} min</td><td>${r.peak}</td><td>${r.avgBusy}</td><td>${r.peakBusy}</td><td style="color:${MOOD_COL[r.mood] || 'inherit'}">${r.mood || '–'}</td></tr>`).join('')}</table>` : '<div style="color:var(--muted);font-size:12px">No earlier shows are saved yet. Each evening is kept in the history folder.</div>');
-    box.innerHTML = html;
+    const mixBar = (mix) => `<span class="mixbar">${['Calm', 'Playful', 'Intense', 'Searching', 'Idle'].map((k) => mix && mix[k] ? `<i style="flex:${mix[k]};background:${MOOD_COL[k]}"></i>` : '').join('')}</span>`;
+    const fmtD = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const rows = [S.length ? { ...summarize(S, d.start), now: true } : null, ...(d.past || [])].filter(Boolean);
+    el('#pplHist').innerHTML = rows.length ? `<table class="ht"><tr><th>Show</th><th>Peak</th><th>Busy/min</th><th>Stayed</th><th>Mood mix</th></tr>${rows.map((r) => `<tr${r.now ? ' class="tn"' : ''}><td>${r.now ? 'Tonight' : fmtD(r.start)}</td><td>${r.peak}</td><td>${r.busyPP != null ? r.busyPP : r.avgBusy}</td><td>${r.stayed != null ? r.stayed + '%' : '–'}</td><td>${mixBar(r.mix)}</td></tr>`).join('')}</table>` : '<div style="color:var(--muted);font-size:12px">No shows saved yet.</div>';
+    renderPeople();
   }
   setInterval(() => { if (!$('#people').hidden) send({ type: 'history' }); }, 10000);
   const openPeople = () => { $('#people').hidden = false; send({ type: 'watchPeople', on: true }); send({ type: 'history' }); renderPeople(); renderHistory(); };
   const closePeople = () => { if ($('#people').hidden) return; $('#people').hidden = true; send({ type: 'watchPeople', on: false }); };
-  $('#peopleBtn').addEventListener('click', openPeople); $('#pplClose').addEventListener('click', closePeople);
+  $('#pplShow').addEventListener('click', () => { pplAll = !pplAll; renderPeople(); });
   $('#pplRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-find]'); if (b) { send({ type: 'find', cid: b.dataset.find }); b.textContent = 'Sent'; setTimeout(() => { b.textContent = 'Find'; }, 1500); } });
   /* Mixer: one fader per instrument (the stem's volume, the same value the phones' volume bar sets). Moving a fader takes the track from the audience (OVR); OVR off hands it back. */
   let mixKey = '';
@@ -330,6 +353,7 @@
   $('#mixerBtn').addEventListener('click', () => { const m = $('#mixer'); m.hidden = !m.hidden; mixerSync(); });
   $('#mixClose').addEventListener('click', () => { $('#mixer').hidden = true; });
   /* Tabs: Configure (set up the show), Perform (play it), People (the room). Perform stays underneath the others, so the audio and the picture never stop. */
+  $('#stopTop').addEventListener('click', () => $('#stopAll').click());
   function showTab(t) {
     if (!['configure', 'perform', 'chords', 'people', 'licks'].includes(t)) t = 'perform';
     const lf = $('#licksFrame'); if (t === 'licks') { if (!lf.getAttribute('src')) lf.src = 'licks.html'; } else { try { lf.contentWindow.postMessage({ type: 'stop' }, location.origin); } catch { /* not loaded yet */ } } /* the Lick manager loads when first opened, and stops its sound when you leave */
@@ -1249,7 +1273,7 @@
       srvStarted = s.started;
       $('#srvInfo').textContent = `${s.clients} phone${s.clients === 1 ? '' : 's'} connected` + (s.supervised ? ' · auto-restart on' : ' · run with npm start for auto-restart');
       $('#restartBtn').disabled = !s.supervised;
-      if (srvState !== 'restarting') setSrv('ok', 'Server running', `up ${fmtUp(s.uptime)} · pack ${s.pack} · ${s.node}`);
+      if (srvState !== 'restarting') setSrv('ok', 'Server OK', `up ${fmtUp(s.uptime)} · pack ${s.pack} · ${s.node}`);
       return s;
     } catch { if (srvState !== 'restarting') setSrv('down', 'Server offline', 'Cannot reach the server, retrying…'); return null; }
   }
@@ -1264,7 +1288,7 @@
         srvState = 'ok'; srvStarted = s.started; refreshStatus();
         const bn = $('#srvBanner'); bn.className = 'good'; bn.dataset.bad = ''; bn.hidden = false;
         bn.textContent = `Server restarted successfully (${Math.round((Date.now() - t0w) / 100) / 10} s)`; clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { bn.hidden = true; }, 5000);
-        restartNote = `Restarted OK in ${Math.round((Date.now() - t0w) / 100) / 10} s`; restartNoteUntil = Date.now() + 8000; setSrv('ok', 'Server running', ''); refreshStatus();
+        restartNote = `Restarted OK in ${Math.round((Date.now() - t0w) / 100) / 10} s`; restartNoteUntil = Date.now() + 8000; setSrv('ok', 'Server OK', ''); refreshStatus();
         return;
       }
       $('#srvDetail').textContent = s ? 'Server answering, waiting for the new process…' : `Server is down, waiting for it to come back… ${Math.round((Date.now() - t0w) / 1000)} s`;
@@ -1285,6 +1309,7 @@
   });
   setInterval(refreshStatus, 5000); refreshStatus();
 
+  try { new MutationObserver(() => { const a = $('#alert'); $('#chNote').textContent = a && !a.hidden ? a.textContent : ''; }).observe($('#alert'), { childList: true, attributes: true, characterData: true, subtree: true }); } catch { /* no notice mirror */ }
   function alertBanner(t) { const el = $('#alert'); el.textContent = t; el.hidden = false; }
 
   // Generative visual: one breathing ring per stem, radius/brightness from its level.
@@ -1434,7 +1459,7 @@
       grid.querySelectorAll('.chc').forEach((el) => { const on = Number(el.dataset.b) === bar; el.classList.toggle('now', on); el.querySelectorAll('.dots span').forEach((d, k) => d.classList.toggle('on', on && k === beat)); });
     }
     const mm = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`, up = (Date.now() - onAirAt) / 1000;
-    $('#chClock').textContent = `Song ${pos >= 0 ? mm(pos) : '--:--'}\nOn air ${Math.floor(up / 3600)}:${mm(up % 3600)}`;
+    $('#chClock').innerHTML = `<span>Song ${pos >= 0 ? mm(pos) : '--:--'}</span><i>Engine up ${Math.floor(up / 3600)}:${mm(up % 3600)}</i>`;
     const items = (tonight && tonight.items) || [], i = items.findIndex((x) => x.id === tonight.current), nx = i >= 0 ? items[i + 1] : null;
     $('#chNext').textContent = nx ? `Next: ${nx.name}, after the fade-out and a 2-bar count-in.` : i >= 0 ? 'This is the last song in the set list.' : '';
   }
