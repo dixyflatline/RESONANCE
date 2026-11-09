@@ -271,7 +271,7 @@
     const b = document.createElement('button');
     b.className = 'xy-mini'; b.title = 'Complexity / cutoff / volume'; b.setAttribute('aria-label', 'Complexity, cutoff and volume');
     b.innerHTML = '<i></i>';
-    b.setXY = (p) => { const i = b.firstChild; i.style.left = 4 + (hasX ? p.x : 0.5) * 26 + 'px'; i.style.top = 4 + (1 - p.y) * 26 + 'px'; };
+    b.setXY = (p) => { const i = b.firstChild; i.style.left = `calc(4px + ${hasX ? p.x : 0.5} * (100% - 8px))`; i.style.top = `calc(4px + ${1 - p.y} * (100% - 8px))`; };
     b.setXY(xy || XY_DEFAULT);
     return b;
   }

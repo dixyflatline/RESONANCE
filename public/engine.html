@@ -278,6 +278,62 @@
   /* Sound check */
   #cfg #scA > * { border:0 !important; padding:0 !important; background:transparent !important; }
   #cfg #urls { font-size:13px; } #cfg #qr { border-radius:10px; } #cfg #tableTiles { gap:6px; } #cfg .ttile { padding:6px 0; font-size:13px; border-radius:6px; }
+  /* ---- Design pass 3: Perform ---- */
+  body { grid-template-columns:304px minmax(0,1fr) 344px; grid-template-rows:48px auto minmax(0,1fr) auto; }
+  #topbar { grid-row:1; } #pHead { grid-column:1/-1; grid-row:2; } aside { grid-column:1; grid-row:3; } main { grid-column:2; grid-row:3; } #fxpanel { grid-column:3; grid-row:3; } #mixerRow { grid-column:1/-1; grid-row:4; }
+  #mixerBtn, body[data-tab="perform"] #mixerBtn { display:none; }
+  #pHead { display:grid; grid-template-columns:minmax(250px,330px) minmax(0,1fr) 300px; gap:16px; align-items:center; padding:16px 16px 14px; }
+  #pSong { margin:0; font-size:32px; line-height:1.1; font-weight:700; letter-spacing:-.01em; } #pMeta { color:var(--muted); font-size:14px; margin-top:6px; } #pFp { color:var(--accent); font-size:14px; margin-top:6px; }
+  #pNote .fpstatus { margin:8px 0 0; font-size:12px; }
+  #pChords #chordPanel { position:static; transform:none; width:100%; pointer-events:auto; } #pChords #chordNow { display:none; }
+  #pChords #chordBars { gap:10px; }
+  #pChords .cb { opacity:1; background:#121733; border:1px solid #2b3570; border-radius:12px; padding:8px 10px 12px; min-height:84px; text-align:center; backdrop-filter:none; margin:0 !important; }
+  #pChords .cb .b { position:static; display:block; font-size:12px; color:var(--muted); } #pChords .cb .n { font-size:clamp(16px,1.6vw,24px); white-space:nowrap; font-weight:700; line-height:1.25; } #pChords .cb .r { display:none; }
+  #pChords .cb.same { border-left:1px solid #2b3570; border-radius:12px; } #pChords .cb.same .n { opacity:.5; }
+  #pChords .cb.cur { background:#1d2a66; border-color:#7aa2ff; } #pChords .cb.now { box-shadow:0 0 0 2px #7aa2ff inset; } #pChords .cb.deck { border-style:dashed; opacity:.55; }
+  #pNote #alert, #pNote #updateBar { background:transparent; border:1px solid #e8a33d; color:#ffcc66; border-radius:8px; padding:10px 14px; font-size:15px; line-height:1.35; } #pNote #updateBar { display:flex; gap:10px; align-items:center; } #pNote #updateBar[hidden], #pNote #alert[hidden] { display:none; }
+  aside { background:transparent; border:0; padding:0 8px 0 16px; gap:12px; }
+  #fxpanel { background:transparent; border:0; padding:0 16px 0 8px; gap:12px; }
+  main { padding:0 8px; background:transparent; } #viz { opacity:.25; } #pMid { position:relative; z-index:2; height:100%; overflow:auto; padding:0 0 12px; }
+  .pcard { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; display:flex; flex-direction:column; gap:12px; flex:none; }
+  .ph { display:flex; align-items:baseline; justify-content:space-between; gap:8px; } .ph b { font-size:15px; font-weight:600; } .ph span { font-size:12px; color:var(--muted); }
+  #pMore summary { cursor:pointer; color:var(--muted); font-size:13px; } .pmore { display:flex; flex-direction:column; gap:10px; margin-top:10px; }
+  #pTonight { gap:10px; } #tonight { margin:0 !important; } #tonight > .label { display:flex; align-items:center; gap:8px; font-size:15px; color:var(--text); text-transform:none; letter-spacing:0; margin-bottom:10px !important; } #tonight > .label b { font-weight:600; }
+  #tonight #slTotal { order:2; margin-left:auto; font-size:13px; color:var(--text); } #tonight #slSel { order:3; flex:none !important; width:84px; font-size:11px; padding:2px 4px; }
+  #slRows { gap:8px; } #slRows button { display:grid; grid-template-columns:1fr auto; grid-template-areas:"n t" "s t"; align-items:center; row-gap:2px; padding:10px 12px; border-radius:10px; background:#0e1224; border:1px solid var(--line); }
+  #slRows .tn { grid-area:n; font-size:15px; font-weight:600; } #slRows .tt { grid-area:t; font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; } #slRows .ts { grid-area:s; font-size:12px; color:var(--muted); }
+  #slRows button.cur { background:#12214f; border-color:#7aa2ff; } #slRows button.cur .ts { color:#7aa2ff; } #slRows button.bad .ts { color:#e8a33d; }
+  #stems, #pLegacy { display:none; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; } .pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(142px,1fr)); gap:10px; margin-bottom:16px; }
+  .pgh { display:flex; align-items:baseline; gap:12px; margin:0 0 8px; flex-wrap:wrap; } .pgh b { font-size:15px; font-weight:600; } .pgh span { font-size:12px; color:var(--muted); }
+  /* live instrument */
+  #pLiveHost .liverow { display:flex; gap:8px; align-items:center; } #pLiveHost .liverow .stem { flex:1; min-height:40px; justify-content:center; background:#2a4cc4; border-color:#4a6be0; border-radius:8px; grid-template-columns:1fr; } #pLiveHost .liverow .stem .dot, #pLiveHost .liverow .stem .role { display:none; } #pLiveHost .liverow .stem .name { text-align:center; font-weight:700; letter-spacing:.06em; } #pLiveHost .liverow .stem[data-state=playing] { background:#1e6b4a; border-color:#2e8f66; } #pLiveHost .liverow .stem .st { display:none; }
+  /* core / nature chips */
+  .chips .stemrow { display:inline-flex; align-items:center; gap:2px; } .chips .stem { grid-template-columns:1fr; padding:5px 16px; border-radius:99px; background:#0e1224; font-size:13px; min-height:0; } .chips .stem .dot, .chips .stem .role, .chips .stem .st, .chips .stem .holder { display:none; } .chips .stem[data-state=playing], .chips .stem[data-state=starting] { background:#1e6b4a; border-color:#2e8f66; color:#e8fff3; }
+  .chips .fxbtns { display:none; } .chips .xy-mini { zoom:.62; margin-left:2px; }
+  #pGong .stemrow { display:block; margin-top:4px; } #pGong .stem { width:100%; display:block; min-height:46px; background:#b3261e; border:2px solid #ff8a7d; border-radius:10px; color:#fff; } #pGong .stem > * { display:none !important; } #pGong .stem::before { content:'SOUND THE GONG'; font-weight:800; letter-spacing:.14em; font-size:14px; } #pGong .xy-mini, #pGong .fxbtns { display:none; }
+  /* instrument cards */
+  .pgrid .stemrow { position:relative; display:flex; flex-direction:column; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px; } .pgrid .stemrow:has(.stem[data-state=playing]) { border-color:var(--c); }
+  .pgrid .stem { display:grid; grid-template-columns:1fr auto; padding:0; border:0; background:transparent; column-gap:6px; row-gap:2px; text-align:left; min-height:0; } .pgrid .stem .dot { display:none; } .pgrid .stem .name { grid-column:1; grid-row:1; font-size:14px; font-weight:700; } .pgrid .stem .role { grid-column:1/-1; grid-row:2; font-size:11px; color:var(--muted); padding-right:52px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:28px; } .pgrid .stem .holder { grid-column:1/-1; grid-row:3; justify-self:start; margin-top:2px; }
+  .pgrid .stem .st { grid-column:2; grid-row:1; font-size:0; align-self:center; } .pgrid .stem .st::after { content:'OFF'; font-size:10px; font-weight:700; letter-spacing:.06em; padding:2px 8px; border-radius:99px; background:#1a2146; color:#a3abd1; } .pgrid .stem[data-state=playing] .st::after, .pgrid .stem[data-state=starting] .st::after { content:'ON'; background:#1e6b4a; color:#e8fff3; }
+  .pgrid .fxbtns { position:absolute; right:10px; top:44px; } .pgrid .fxbtn { padding:2px 7px; font-size:10px; border-radius:6px; }
+  .pgrid .xy-mini { width:100%; height:56px; align-self:stretch; border-radius:8px; background:#0e1224; border:1px solid var(--line); }
+  /* effect boxes: both visible */
+  #fxpanel > .row, #kitTpl, #fxTabs { display:none !important; } #fxpanel .fxlive { gap:12px; } #fxSlots { display:flex; flex-direction:column; gap:12px; }
+  .fxslot[hidden] { display:flex !important; } .fxslot { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin:0; gap:10px; }
+  .fxslot > .row { align-items:center; } .fxslotname { font-size:15px; font-weight:600; } .fxslot .fxslothint { display:none; }
+  .fxslot .slotOn { border-radius:99px; padding:3px 14px; font-size:11px; font-weight:700; letter-spacing:.06em; background:#1a2146; color:#a3abd1; } .fxslot .slotOn[aria-pressed=true] { background:#1e6b4a; border-color:#2e8f66; color:#e8fff3; }
+  .fxslot > .label, .fxslot .fxblurb, .fxslot .fxsrc .fxhint, .fxslot .fxsrc .grid2 { display:none; }
+  .fxslot .fxpresets { order:2; display:flex; flex-wrap:wrap; gap:6px; } .fxslot .fxpreset { padding:3px 11px; border-radius:99px; font-size:12px; } .fxslot .fxpreset small { display:none; } .fxslot .fxpreset[aria-pressed=true] { background:#2a4cc4; border-color:#4a6be0; color:#fff; }
+  .fxslot .fxknobs { order:3; display:flex; flex-direction:column; gap:6px; } .fxknobs label { display:grid; grid-template-columns:62px 1fr 34px; align-items:center; gap:8px; font-size:12px; color:var(--text); } .fxknobs label > span.label { display:contents; text-transform:none; letter-spacing:0; font-size:12px; color:var(--text); } .fxknobs label > span.label > span { order:3; text-align:right; color:var(--muted); } .fxknobs input[type=range] { margin:0; }
+  .fxslot .fxsrc { order:4; display:flex; flex-direction:column; gap:6px; } .fxsrc > .label { font-size:11px; text-transform:none; letter-spacing:0; color:var(--muted); }
+  .fxslot .fxchips { gap:5px; min-height:0; } .fxfed { padding:2px 9px; font-size:11px; border-radius:99px; background:transparent; color:#7b83ad; border:1px solid #323a66; cursor:pointer; } .fxfed[aria-pressed=true] { color:#e8ebff; border-color:var(--c); background:color-mix(in srgb, var(--c) 22%, transparent); }
+  .fxslot .fxchk { font-size:11px; color:var(--muted); }
+  /* mixer along the bottom */
+  #mixerRow { padding:0 16px 16px; } #mixer { position:static; background:#0e1224; border:1px solid var(--line); border-radius:14px; padding:12px 14px; } #mixer[hidden] { display:block; } #mixClose { display:none; } #mixer .mhead b { font-size:15px; }
+  #mixGroups { gap:10px; } .mg { flex:1 1 auto; border-width:2px; border-radius:12px; background:#0b0e1c; padding:8px 8px 8px; } .mg > b { font-size:11px; margin-bottom:6px; } .mstrips { justify-content:space-around; gap:6px; } .ms { width:auto; min-width:34px; flex:1; } .ms .mf { height:70px; } .ms input[type=range] { height:70px; } #mixer .mhead { margin-bottom:4px; } .ms span { font-size:11px; max-width:none; }
+  #dock { position:static; margin:0; border:0; box-shadow:none; background:transparent; padding:0; grid-template-columns:1fr; } #dock #stopAll, #dock #regen { display:none; } #dock #startSong { height:44px; }
+  #gate { z-index:6; background:rgba(11,14,28,.97); }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
 </head>
@@ -297,11 +353,17 @@
   <span style="display:flex;gap:8px;align-items:center"><span id="onAirPill" class="pill onair" hidden title="The audio engine is live"><i></i><span>● ON AIR</span></span><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button></span>
   <button id="menuBtn" hidden aria-label="Menu">☰</button><button id="peopleBtn" hidden type="button">People</button>
 </header>
+<section id="pHead">
+  <div id="pTitle"><h1 id="pSong">–</h1><div id="pMeta"></div><div id="pFp"></div></div>
+  <div id="pChords"><div id="chordPanel" hidden>
+    <div id="chordNow"><span id="cName">–</span><span id="cRoman"></span><span id="cBar"></span></div>
+    <div id="chordBars"></div>
+  </div></div>
+  <div id="pNote"><div id="alert" hidden></div>
+  <div id="updateBar" hidden><span>The app was updated on the server.</span><button id="reloadBtn">Reload page</button></div><div id="fpStatus" class="fpstatus" hidden></div></div>
+</section>
 <aside>
-  <div id="alert" hidden></div>
-  <div id="updateBar" hidden><span>The app was updated on the server.</span><button id="reloadBtn">Reload page</button></div>
-
-  <div class="row"><span class="label">Position (bar.beat)</span><span><span id="conn" class="bad">connecting…</span> · <span id="clients">0</span> phones</span></div>
+  <div id="pLegacy" hidden><div class="row"><span class="label">Position (bar.beat)</span><span><span id="conn" class="bad">connecting…</span> · <span id="clients">0</span> phones</span></div>
   <div class="row"><span id="pos">–.–</span><span id="tempo" class="label"></span></div>
   <div id="songHint" class="label" style="margin:2px 0 6px"></div>
   <div>
@@ -309,27 +371,34 @@
     <div id="stems"></div>
   </div>
 
-  <div class="grid2">
+  </div>
+  <div class="pcard" id="pTonight"><div id="tonight" style="margin-top:6px">
+    <div class="label" style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b>Tonight</b><select id="slSel" title="Set list: a text file in setlists/ that orders fingerprints" style="flex:1"></select><span id="slTotal" class="muted"></span></div>
+    <div id="slRows"></div>
+  </div>
+  </div>
+  <div class="pcard" id="pLiveC"><div class="ph"><b>Live instrument</b><span id="pLiveLine">Line in</span></div><div id="pLiveHost" data-host="live"></div></div>
+  <div class="pcard" id="pCoreC"><div class="ph"><b>Core synth</b></div><div class="chips" data-host="core"></div><div id="pGong" data-host="climax"></div></div>
+  <div class="pcard" id="pNatC"><div class="ph"><b>Nature samples</b></div><div class="chips" data-host="nature"></div></div>
+  <details class="pcard" id="pMore"><summary>Fades and export</summary><div class="pmore"><div class="grid2">
     <label><span class="label">Fade in <span id="fadeInVal"></span></span><input id="fadeIn" type="range" min="0.5" max="16" step="0.5" value="4"></label>
     <label><span class="label">Fade out <span id="fadeOutVal"></span></span><input id="fadeOut" type="range" min="0.5" max="16" step="0.5" value="4"></label>
   </div>
   <label><span class="label">Brightness (sensor-ready param)</span><input id="bright" type="range" min="0" max="1" step="0.01" value="0.85"></label>
   <label><span class="label">Master volume</span><input id="vol" type="range" min="0" max="1.2" step="0.01" value="0.9"></label>
   <button id="export" title="Download the generated stems as WAV loops">Export WAVs</button>
-  <div id="tonight" style="margin-top:6px">
-    <div class="label" style="display:flex;gap:8px;align-items:center;margin-bottom:6px">Tonight<select id="slSel" title="Set list: a text file in setlists/ that orders fingerprints" style="flex:1"></select><span id="slTotal" class="muted"></span></div>
-    <div id="slRows"></div>
-  </div>
+  </div></details>
   <div id="dock">
     <button id="regen" hidden title="New random seed: new melodies, bells, arp, bass and rhythm details. Swaps in on the next bar.">New variation</button>
     <button id="startSong" class="startsong" title="Start the chord progression at bar 1 after a two-bar count-in. The instruments you have switched on enter together on bar 1.">Start song</button>
     <button id="stopAll" class="danger" title="Fade everything out over one second and put the song back at bar 1. Stays on air.">Stop all</button>
   </div>
+
 </aside>
 <section id="fxpanel" aria-label="Microcosm effect">
   <div class="row"><h1>MICROCOSM<small>granular effect · two boxes</small></h1><button id="kitBtn" type="button" title="Kit (the sound), templates (the notes) and favorites (saved combinations)">Kit · Templates…</button></div>
   <div class="row"><button id="fpBtn" type="button" title="Fingerprints: save what is live as a proven state, or load one without rendering">Fingerprints…</button></div>
-  <div id="fpStatus" class="fpstatus" hidden></div>
+  
   <div id="kitTpl" class="kittpl" hidden></div>
   <div class="fxhint" id="fxIdle">Start the engine to use the effect.</div>
   <div class="fxlive">
@@ -340,7 +409,7 @@
     <div class="fxslot">
       <div class="row"><div><div class="fxslotname"></div><div class="fxhint fxslothint"></div></div><button class="slotOn" type="button" aria-pressed="false" title="This effect box on / off">Off</button></div>
       <div class="fxsrc">
-        <span class="label">Sources (the instruments that go in)</span>
+        <span class="label">Fed by (tap to add or remove)</span>
         <div class="fxchips fxChips"></div>
         <div class="grid2"><select class="fxSource" aria-label="Add an instrument to this effect box"></select><button class="fxClear" type="button" title="Remove all instruments: this box then has no input (no effect)">Clear</button></div>
         <label class="fxchk" title="Silences the chosen instruments' normal sound so you hear only what comes out of this box. Applies while the box is on."><input type="checkbox" class="fxMuteDry"><span>Mute the dry sources (effect only)</span></label>
@@ -359,15 +428,15 @@
     </div>
   </template>
 </section>
+<div id="mixerRow"><div id="mixer"><div class="mhead"><b>Mixer</b><small>A fader is the loudest the audience can make that track. Their volume bar still moves smoothly; it is scaled down to your ceiling and they never see it. Tap OVR to lift the ceiling.</small><button id="mixClose" type="button">Hide</button></div><div id="mixGroups"></div></div></div>
 <main>
-  <canvas id="viz"></canvas>
-  <div id="chordPanel" hidden>
-    <div id="chordNow"><span id="cName">–</span><span id="cRoman"></span><span id="cBar"></span></div>
-    <div id="chordBars"></div>
+  <div id="pMid">
+    <div class="pgh"><b>Melodic</b><span id="pTplM">Tap an instrument to open its full XY pad.</span></div><div class="pgrid" data-host="melodic"></div>
+    <div class="pgh"><b>Rhythmic</b><span id="pTplR"></span></div><div class="pgrid" data-host="rhythmic"></div>
   </div>
+  <canvas id="viz"></canvas>
   <div id="songName" hidden></div>
-  <div id="mixer" hidden><div class="mhead"><b>Mixer</b><small>A fader is the loudest the audience can make that track. Their volume bar still moves smoothly; it is scaled down to your ceiling and they never see it. Tap OVR to lift the ceiling.</small><button id="mixClose" type="button">Hide</button></div><div id="mixGroups"></div></div>
-  <div id="gate">
+    <div id="gate">
     <h1>RESONANCE</h1>
     <p>This tab is Dantian 丹田, the audio engine. Route this computer's audio output to the PA, then press ON AIR once (the browser needs one click before it makes sound). Daqian 大千 (the audience's phones) join from the ☰ menu (QR code).</p>
     <button id="startBtn" title="Starts the audio engine. Press once at soundcheck.">● ON AIR</button>

@@ -456,9 +456,7 @@
     for (const x of slotList()) {
       const el = x.el; if (!el) continue;
       const box = el.querySelector('.fxChips');
-      box.innerHTML = x.set.size
-        ? [...x.set].map((id) => { const d = cfg.stems.find((q) => q.id === id); return `<span class="fxchip" style="--c:${d.color || '#7fb3ff'}"><i></i>${d.name}<button type="button" data-id="${id}" aria-label="Remove ${d.name}" title="Remove">×</button></span>`; }).join('')
-        : '<span class="fxchip all"><i></i>Nothing chosen: no effect</span>';
+      box.innerHTML = cfg.stems.filter((d) => !d.finale).map((d) => `<button type="button" class="fxfed" data-id="${d.id}" aria-pressed="${x.set.has(d.id)}" style="--c:${d.color || '#7fb3ff'}">${d.name}</button>`).join('');
       box.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => toggleFxSource(x, Number(b.dataset.id))));
       const sel = el.querySelector('.fxSource'); sel.innerHTML = '';
       sel.add(new Option('Add an instrument…', ''));
@@ -1195,8 +1193,9 @@
 
   // ---------------- UI ----------------
   function buildStemRows() {
+    document.querySelectorAll('[data-host]').forEach((h) => h.replaceChildren()); /* the rows are placed into the Perform layout below */
     const row = (s) => `
-      <div class="stemrow" data-id="${s.id}" style="--c:${s.color || '#888'}">
+      <div class="stemrow" data-id="${s.id}" data-g="${s.group || ''}" style="--c:${s.color || '#888'}">
       <button class="stem" data-id="${s.id}" style="--c:${s.color || '#888'}">
         <span class="dot"></span>
         <span class="name">${s.name}</span>
@@ -1225,6 +1224,10 @@
       }
     });
     mountLiveRow();
+    for (const r of [...$('#stems').querySelectorAll('.stemrow[data-id]')]) { /* each instrument goes to its place on the Perform page */
+      const d = cfg.stems.find((q) => q.id === Number(r.dataset.id)), h = d && document.querySelector(`[data-host="${d.group}"]`); if (h) h.appendChild(r);
+    }
+    { const lr = $('#stems').querySelector('.liverow'), lh = $('#pLiveHost'); if (lr && lh) lh.appendChild(lr); }
     fillFxSources();
     if (!sheet) sheet = ResonanceXY.createSheet({
       send,
@@ -1437,6 +1440,22 @@
     }
     const f = document.querySelector('#chordBars .now .fill'); if (f) f.style.width = ((barF - bar) * 100).toFixed(1) + '%';
   }
+
+  /* Perform header: song title, key / meter / tempo, the loaded fingerprint */
+  function pHeadSync() {
+    if (!cfg) return;
+    const put = (sel, t) => { const e = $(sel); if (e && e.textContent !== t) e.textContent = t; };
+    const txt = (id) => { const e = $(id); return e && e.selectedOptions && e.selectedOptions[0] ? e.selectedOptions[0].text : ''; };
+    const title = custom ? (custom.title || String(xmlName || '').replace(/\.(musicxml|mxl|xml)$/i, '')) : (fp.active ? fp.active.name : 'Built-in progression');
+    put('#pSong', title || 'RESONANCE');
+    put('#pMeta', `Key ${txt('#key')} · ${txt('#meter')} · ${Math.round(cfg.tempo)} BPM · ${chordTrans ? 'B♭ parts' : 'concert pitch'}`);
+    put('#pFp', fp.active ? `Fingerprint: ${fp.active.name}${fp.active.mood ? ' · ' + fp.active.mood : ''}` : 'Fingerprint: none loaded');
+    const tp = cfg.pack && cfg.pack.tpl;
+    put('#pTplM', tp ? `Template: ${tp.melodic}. Tap an instrument to open its full XY pad.` : 'Tap an instrument to open its full XY pad.');
+    put('#pTplR', tp ? `Template: ${tp.rhythmic}` : '');
+    put('#pLiveLine', live && live.on ? 'Live input on' : 'Line in');
+  }
+  setInterval(pHeadSync, 600);
 
   /* Chords tab: the whole progression, four bars to a row, the bar that is sounding lit, with the beat. */
   let chBuilt = '', chBar = -1, chBeat = -1, onAirAt = 0;
@@ -1994,7 +2013,7 @@
     rows.innerHTML = tonight.items.length ? tonight.items.map((it, i) => {
       const cls = tonight.loading === it.id ? 'load' : tonight.current === it.id ? 'cur' : it.ok ? '' : 'bad';
       const st = tonight.loading === it.id ? 'loading…' : tonight.current === it.id ? 'playing' : (tonight.ready === it.id ? 'loaded' : fp.pre && fp.pre.id === it.id ? 'ready' : (tonight.secs[it.id] ? 'played' : ''));
-      return `<button data-i="${i}" class="${cls}" ${it.ok ? '' : 'disabled title="No fingerprint with this id"'}><span>${i + 1}. ${esc(it.name)}${it.mood ? ` <span class="muted">· ${esc(it.mood)}</span>` : ''}</span><span class="muted">${st}${tonight.secs[it.id] ? ' ' + mmss(tonight.secs[it.id]) : ''}</span></button>`;
+      return `<button data-i="${i}" class="${cls}" ${it.ok ? '' : 'disabled title="No fingerprint with this id"'}><span class="tn">${i + 1}. ${esc(it.name)}${it.mood ? ` · ${esc(it.mood)}` : ''}</span><span class="tt">${mmss(tonight.secs[it.id] || 0)}</span><span class="ts">${st || (it.ok ? 'ready' : 'missing')}</span></button>`;
     }).join('') : '<span class="muted">No songs. Add fingerprint ids to a file in setlists/.</span>';
     const t = $('#slTotal'); if (t) t.textContent = tonight.total ? `Total ${mmss(tonight.total)}` : '';
   }
