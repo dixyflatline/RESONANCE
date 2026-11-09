@@ -341,7 +341,7 @@
       const id = el.dataset.id, inp = el.querySelector('input'), mm = el.querySelector('.mm i'), ob = el.querySelector('.ovr'); let val = null, lvl = 0;
       if (id === 'master') { val = Number($('#vol').value); lvl = lvlMaster; inp.max = '1.2'; }
       else if (id === 'bright') val = Number($('#bright').value);
-      else if (id === 'live') { const g = $('#liveGain'); if (g) { val = Number(g.value); inp.max = '2'; } else inp.disabled = true; setOnOff(ob, !!(live.on && !liveMuted)); }
+      else if (id === 'live') { const g = $('#liveGain'); if (g) { val = Number(g.value); inp.max = '2'; } else inp.disabled = true; setOnOff(ob, !!(live.on && !liveMuted)); if (live.on && live.an) { live.an.getFloatTimeDomainData(live.buf); let q = 0; for (const x of live.buf) q += x * x; lvl = Math.min(1, Math.sqrt(q / live.buf.length) * 4); } }
       else { const st = stems.get(Number(id)); val = ceil[id] ?? 1; lvl = st ? st.level : 0; setOnOff(ob, desired.has(Number(id))); }
       if (document.activeElement !== inp && val != null) inp.value = val;
       mm.style.height = Math.round(Math.min(1, lvl) * 100) + '%'; mm.style.background = lvl > 0.8 ? '#e0655a' : '#5fd39a';
