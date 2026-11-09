@@ -536,7 +536,7 @@
     stale = false; t0 = ctx.currentTime + 0.1;
     started = true; showSong();
     setTimeout(() => { if (cfg.pack && cfg.pack.settings) { settingsPads(cfg.stems); if (cfg.pack.settings.micro && slotList().length) applyKitMicro(cfg.pack.settings.micro); } settingsReady = true; }, 600);
-    $('#gate').hidden = true;
+    $('#gate').hidden = true; { const oa = $('#onAirPill'); if (oa) oa.hidden = false; }
     setInterval(clockLoop, 15);
     requestAnimationFrame(draw);
     /* Every engine start begins silent: drop whatever was left active on the server (audience taps made before the start, a previous run) */
@@ -956,7 +956,7 @@
   function songBtn() {
     const b = $('#startSong'), h = $('#songHint'); if (!b) return;
     b.textContent = precount ? 'Count-in…' : songOn ? 'Song running' : 'Start song'; b.disabled = !!precount || songOn;
-    if (h) { h.hidden = songOn || !!precount; h.textContent = desired.size ? `${desired.size} instrument${desired.size > 1 ? 's' : ''} armed. Press Start song: a four-beat count-in, then they all enter on bar 1.` : 'Song not started. Switch on the instruments for bar 1, then press Start song.'; }
+    if (h) { h.hidden = songOn || !!precount; h.textContent = desired.size ? `${desired.size} instrument${desired.size > 1 ? 's' : ''} armed. Press Start song: a two-bar count-in, then they all enter on bar 1.` : 'Song not started. Switch on the instruments for bar 1, then press Start song.'; }
   }
   function songIdle() { /* Stop all finished (or a pack change): the progression stops and the next song begins again at bar 1 */
     if (!songOn && !precount) return;
@@ -964,21 +964,21 @@
   }
   function precountTick(now) { /* the four beats before bar 1 flash on screen: 1 2 3 4, then the song */
     const p = $('#precount'); if (!p || !precount) return;
-    const k = Math.floor((now - (precount.t0 - 4 * precount.bl)) / precount.bl);
+    const k = Math.floor((now - (precount.t0 - precount.n * precount.bl)) / precount.bl);
     if (now >= precount.t0) { precount = null; p.hidden = true; songBtn(); return; }
-    if (k >= 0 && k !== precount.shown) { precount.shown = k; p.hidden = false; p.innerHTML = `<span>${k + 1}</span>`; }
+    if (k >= 0 && k !== precount.shown) { precount.shown = k; p.hidden = false; p.innerHTML = `<span>${(k % (cfg.beatsPerBar || 4)) + 1}</span>`; }
   }
   async function startSong() {
     if (!started || !ctx) { toast('song', 'err', 'Start the engine first.'); return; }
     if (songOn || precount) return;
     if (rendering || switching || freshening) { toast('song', 'err', 'Still rendering: try again in a moment.'); return; }
     if (stale) { await freshen(); }
-    const bl = beatLen(), tStart = ctx.currentTime + 0.2 + 4 * bl;
-    t0 = tStart; lastBeat = -1; runStart = null; runEnded = false; songOn = true; precount = { t0: tStart, bl, shown: -1 };
+    const bl = beatLen(), nIn = 2 * (cfg.beatsPerBar || 4) /* a two-bar count-in */, tStart = ctx.currentTime + 0.2 + nIn * bl;
+    t0 = tStart; lastBeat = -1; runStart = null; runEnded = false; songOn = true; precount = { t0: tStart, bl, n: nIn, shown: -1 };
     const sched = {};
     for (const [id, st] of stems) if (st.buffer && desired.has(id) && !st.voice) { st.voice = startVoice(st, tStart); if (st.roll) sched[id] = 0; }
     if (Object.keys(sched).length) send({ type: 'sched', at: sched });
-    send({ type: 'newShow' }); songBtn(); toast('song', 'ok', `✓ Song starts after ${4} beats (${Math.round(4 * bl * 10) / 10} s)`);
+    send({ type: 'newShow' }); songBtn(); toast('song', 'ok', `✓ Song starts after a 2-bar count-in (${Math.round(nIn * bl * 10) / 10} s)`);
   }
 
   // ---------------- Clock loop: UI + reporting ----------------
@@ -1163,7 +1163,7 @@
     const i = c.info, kn = ResonanceSynth.KEYS[c.tonicPc] + (c.mode === 'minor' ? 'm' : '');
     const chain = c.chords.slice(0, 16).map((x) => `${ResonanceSynth.KEYS[(c.tonicPc + x.rel + 120) % 12]}${x.q}`).join(' · ') + (c.chords.length > 16 ? ' …' : '');
     return `<b>${esc(xmlName)}</b>${c.title ? ` · “${esc(c.title)}”` : ''}<br>${c.bars} bars, ${c.chords.length} chords, key ${kn} (concert). Read as ${esc(i.readAs)}.` +
-      `<br>Concert: ${esc(chain)}` + (i.tempo ? `<br>The file says ♩ = ${Math.round(i.tempo)}; the engine BPM is unchanged.` : '') +
+      `<br>Concert: ${esc(chain)}` + (i.tempo ? `<br>The file says ♩ = ${Math.round(i.tempo)}, ${esc(i.timeSig)}. Key, meter and tempo were taken from it; change them in Time and BPM.` : '') +
       c.warnings.map((w) => `<br><span class="warn">${esc(w)}</span>`).join('');
   }
   function showSong() { const el = $('#songName'), t = custom ? (custom.title || xmlName.replace(/\.(musicxml|mxl|xml)$/i, '')) : ''; el.textContent = finaleDone ? 'The end' : t; el.hidden = !(started && (t || finaleDone)) || !!(finale && !finaleDone); } // the song being played, on the main screen
@@ -1177,9 +1177,24 @@
     chart.id = `${name}:${Date.now()}`;
     const prev = { custom, key, name: xmlName }; xmlName = name;
     custom = chart; key = ResonanceSynth.KEYS[chart.tonicPc]; $('#key').value = key;
+    /* The file's meter and tempo are taken too (Key, Meter, Tempo all come from the file; the Time and BPM controls can still change them).
+       A MusicXML tempo is quarter notes per minute; in 6/8 the engine counts eighths, so it is doubled there. */
+    const ts = chart.info && chart.info.timeSig, fileTempo = chart.info && chart.info.tempo;
+    const prevTime = { ...timeSel }, prevBpb = cfg.beatsPerBar, prevTempo = cfg.tempo, prevOvr = tempoOverride;
+    const nextTime = { meter: ['4/4', '3/4', '6/8'].includes(ts) ? ts : prevTime.meter, feel: prevTime.feel };
+    if (ts && nextTime.meter !== ts) toast('xmlmeter', 'err', `${name} is in ${ts}, which the engine does not play (4/4, 3/4 and 6/8 only). Keeping ${prevTime.meter}.`, 9000);
+    let nextTempo = fileTempo ? Math.round(fileTempo * (nextTime.meter === '6/8' ? 2 : 1) * nextTime.feel) : Math.round(cfg.tempo / timeMul(prevTime) * timeMul(nextTime));
+    nextTempo = Math.max(20, Math.min(240, nextTempo));
+    const timeChanged = nextTime.meter !== prevTime.meter || nextTempo !== cfg.tempo;
+    const undoTime = () => { timeSel = prevTime; cfg.beatsPerBar = prevBpb; cfg.tempo = prevTempo; tempoOverride = prevOvr; $('#meter').value = prevTime.meter; $('#bpm').value = prevTempo; showBpm(); $('#tempo').textContent = `${prevTempo} BPM · ${meterText()}`; };
+    const applyTimeNow = () => { timeSel = nextTime; cfg.beatsPerBar = timeBpb(nextTime); cfg.tempo = nextTempo; tempoOverride = nextTempo; lastBeat = -1; $('#meter').value = nextTime.meter; $('#bpm').value = nextTempo; showBpm(); $('#tempo').textContent = `${nextTempo} BPM · ${meterText()}`; };
     const label = `Chord chart ${chart.title || name}`;
-    if (!started) { toast('xml', 'ok', `✓ ${name} loaded: ${chart.bars} bars. It will be used when the engine starts`); }
-    else if (!(await regenerate(cfg.tempo, label, false))) { custom = prev.custom; key = prev.key; xmlName = prev.name; $('#key').value = key; toast('xml', 'err', `${name} could not be applied`); return false; }
+    if (!started) { if (timeChanged) applyTimeNow(); toast('xml', 'ok', `✓ ${name} loaded: ${chart.bars} bars, ${nextTime.meter}, ${nextTempo} BPM. It will be used when the engine starts`); }
+    else {
+      if (timeChanged) { timeSel = nextTime; cfg.beatsPerBar = timeBpb(nextTime); stale = true; }
+      if (!(await regenerate(nextTempo, label, false))) { custom = prev.custom; key = prev.key; xmlName = prev.name; $('#key').value = key; if (timeChanged) undoTime(); toast('xml', 'err', `${name} could not be applied`); return false; }
+      if (timeChanged) { $('#meter').value = nextTime.meter; $('#bpm').value = nextTempo; showBpm(); $('#tempo').textContent = `${nextTempo} BPM · ${meterText()}`; updateRunInfo(); }
+    }
     $('#xmlInfo').innerHTML = xmlInfoText(chart); updateRunInfo(); showSong(); syncChartButtons();
     toast('xml', 'ok', `✓ ${name}: ${chart.bars} bars, ${chart.chords.length} chords, key ${key}`);
     return true;
@@ -1693,7 +1708,14 @@
   $('#fadeOut').addEventListener('input', (e) => { fadeOutSec = Number(e.target.value); showFade(); });
   $('#vol').addEventListener('input', (e) => master && master.gain.setTargetAtTime(Number(e.target.value), ctx.currentTime, 0.05));
   $('#bright').addEventListener('input', (e) => send({ type: 'param', name: 'brightness', value: Number(e.target.value) }));
-  $('#stopAll').addEventListener('click', () => { const n = [...stems.values()].filter((s) => s.voice).length; send({ type: 'stopAll' }); if (n) { pendingStop = true; clearTimeout(stopTimer); stopTimer = setTimeout(() => { if (pendingStop) endStop('Stop finished'); }, 90000); toast('stop', 'work', `Stopping ${n} stem${n > 1 ? 's' : ''}, leaving in order, one group per bar…`); btnState($('#stopAll'), 'Stopping…', 'work'); } else toast('stop', 'ok', '✓ Nothing was playing'); songIdle(); });
+  $('#stopAll').addEventListener('click', () => { /* STOP ALL: everything fades out over one second, right now, and the engine stays on air */
+    const n = [...stems.values()].filter((s) => s.voice).length;
+    send({ type: 'stopAll' }); desired = new Set();
+    if (ctx) { cancelFinale(); for (const st of stems.values()) if (st.voice) { st.stopUntil = stopVoice(st.voice, ctx.currentTime + LEAD, st, 1); st.voice = null; } }
+    pendingStop = false; clearTimeout(stopTimer);
+    toast('stop', 'ok', n ? `✓ Stopped ${n} stem${n > 1 ? 's' : ''} (1 s fade). Still on air.` : '✓ Nothing was playing');
+    btnState($('#stopAll'), '✓ Stopped', 'ok'); songIdle();
+  });
   $('#startSong').addEventListener('click', startSong);
   $('#regen').addEventListener('click', async () => { const k = $('#key').value, s0 = seed; key = k; varSeed.clear(); seed = Math.floor(Math.random() * 1e6); if (!(await regenerate(cfg.tempo, 'New variation', $('#regen')))) seed = s0; else saveSettingsSoon(); });
   $('#key').addEventListener('change', async () => { const prev = key; key = $('#key').value; if (!(await regenerate(cfg.tempo, `Key ${key}`, $('#key')))) { key = prev; $('#key').value = prev; } });

@@ -122,7 +122,8 @@
   #gate { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:rgba(10,12,20,.9); text-align:center; padding:24px; }
   #gate[hidden] { display:none; }
   #gate p { color:var(--muted); max-width:440px; margin:0; }
-  #startBtn { font-size:16px; padding:14px 28px; background:#27406e; border-color:#3d5f9c; }
+  #startBtn { font-size:18px; font-weight:800; letter-spacing:.16em; padding:14px 34px; background:#3a1512; border:2px solid #ff6a5c; color:#ffb3ab; box-shadow:0 0 14px #ff6a5c66; }
+  .pill.onair { background:#3a1512; border-color:#ff6a5c; color:#ffb3ab; font-weight:800; letter-spacing:.14em; box-shadow:0 0 10px #ff6a5c55; }
   #progress { color:var(--muted); min-height:1.4em; }
   #alert { background:#3b1d1d; border:1px solid #6b2e2e; color:#ffcfc7; padding:8px 10px; border-radius:8px; }
   .danger { background:#3a1b22; border-color:#6b2e3c; }
@@ -184,7 +185,7 @@
 <div id="toasts" aria-live="polite"></div>
 <div id="srvBanner" hidden role="alert"></div>
 <aside>
-  <div class="row"><h1>RESONANCE<small>Dantian 丹田 · audio engine, plays on this machine</small></h1><span style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none"><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button></span><button id="menuBtn" aria-label="Menu" title="Packs, join QR, server">☰</button></div>
+  <div class="row"><h1>RESONANCE<small>Dantian 丹田 · audio engine, plays on this machine</small></h1><span style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none"><span id="onAirPill" class="pill onair" hidden title="The audio engine is live"><i></i><span>● ON AIR</span></span><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button></span><button id="menuBtn" aria-label="Menu" title="Packs, join QR, server">☰</button></div>
   <div id="alert" hidden></div>
   <div id="updateBar" hidden><span>The app was updated on the server.</span><button id="reloadBtn">Reload page</button></div>
 
@@ -235,8 +236,8 @@
   <button id="export" title="Download the generated stems as WAV loops">Export WAVs</button>
   <div id="dock">
     <button id="regen" hidden title="New random seed: new melodies, bells, arp, bass and rhythm details. Swaps in on the next bar.">New variation</button>
-    <button id="startSong" class="startsong" title="Start the chord progression at bar 1 after a four-beat count-in. The instruments you have switched on enter together on bar 1.">Start song</button>
-    <button id="stopAll" class="danger" title="Fade everything out and put the song back at bar 1">Stop all</button>
+    <button id="startSong" class="startsong" title="Start the chord progression at bar 1 after a two-bar count-in. The instruments you have switched on enter together on bar 1.">Start song</button>
+    <button id="stopAll" class="danger" title="Fade everything out over one second and put the song back at bar 1. Stays on air.">Stop all</button>
   </div>
 </aside>
 <section id="fxpanel" aria-label="Microcosm effect">
@@ -281,8 +282,8 @@
   <div id="songName" hidden></div>
   <div id="gate">
     <h1>RESONANCE</h1>
-    <p>This tab is Dantian 丹田, the audio engine. Route this computer's audio output to the PA, then start. Daqian 大千 (the audience's phones) join from the ☰ menu (QR code).</p>
-    <button id="startBtn">Start engine</button>
+    <p>This tab is Dantian 丹田, the audio engine. Route this computer's audio output to the PA, then press ON AIR once (the browser needs one click before it makes sound). Daqian 大千 (the audience's phones) join from the ☰ menu (QR code).</p>
+    <button id="startBtn" title="Starts the audio engine. Press once at soundcheck.">● ON AIR</button>
     <div id="progress"></div>
   </div>
 </main>

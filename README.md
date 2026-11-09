@@ -94,7 +94,7 @@ npm install        # installs the one dependency: ws
 npm start          # or: PORT=9000 npm start. Restarts itself when the server code changes.
 ```
 
-1. On the performance machine (audio → PA), open **http://localhost:8080/engine** and click **Start engine**.
+1. On the performance machine (audio → PA), open **http://localhost:8080/engine** and click **ON AIR**.
 2. Audience phones on the same Wi-Fi open the LAN URL printed in the terminal (it's also shown on the engine page), e.g. `http://192.168.1.23:8080/`.
 3. Tap to layer stems. A stem comes in on the next beat at the current position on the master timeline.
 
