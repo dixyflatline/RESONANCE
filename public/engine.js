@@ -210,9 +210,8 @@
     window.closeMenu = () => set(false);
   })();
 
-  const ovr = new Set(); /* stems whose volume is held by the performer's fader: the audience cannot change it */
+  const ceil = {}; /* stem id -> the loudest the audience can make it (the mixer fader, 0..1 on the same scale as the volume bar). Phones still see a full, smooth volume bar: theirs is scaled down to this ceiling. */
   function onXY(id, p) {
-    if (ovr.has(id) && xyState[id]) p = { ...p, v: xyState[id].v };
     xyState[id] = { x: p.x ?? ResonanceXY.XY_DEFAULT.x, y: p.y ?? ResonanceXY.XY_DEFAULT.y, v: p.v ?? ResonanceXY.XY_DEFAULT.v };
     applyXY(id);
     const mini = document.querySelector(`.stemrow[data-id="${id}"] .xy-mini`);
@@ -227,7 +226,7 @@
     if (!st || !p || !ctx) return;
     const t = ctx.currentTime;
     st.filter.frequency.setTargetAtTime(ResonanceXY.cutoffHz(p.y), t, 0.03);
-    st.xyGain.gain.setTargetAtTime(ResonanceXY.volume(p.v), t, 0.03);
+    st.xyGain.gain.setTargetAtTime(ResonanceXY.volume(p.v * (ceil[id] ?? 1)), t, 0.03);
     if (st.voice && st.voice.lg) st.voice.lg.forEach((g, k) => g.gain.setTargetAtTime(ResonanceXY.layerGain(p.x, k), t, 0.15)); /* a slow glide: the layers swell in and out, no clicks */
   }
   const layerGainNow = (st, k) => ResonanceXY.layerGain((xyState[st.def.id] || ResonanceXY.XY_DEFAULT).x, k);
@@ -281,7 +280,7 @@
       if (id === 'master') { val = Number($('#vol').value); lvl = lvlMaster; inp.max = '1.2'; }
       else if (id === 'bright') val = Number($('#bright').value);
       else if (id === 'live') { const g = $('#liveGain'); if (g) { val = Number(g.value); inp.max = '2'; } else inp.disabled = true; }
-      else { const st = stems.get(Number(id)); val = (xyState[id] || ResonanceXY.XY_DEFAULT).v; lvl = st ? st.level : 0; ob.classList.toggle('on', ovr.has(Number(id))); }
+      else { const st = stems.get(Number(id)); val = ceil[id] ?? 1; lvl = st ? st.level : 0; ob.classList.toggle('on', val < 0.995); }
       if (document.activeElement !== inp && val != null) inp.value = val;
       mm.style.height = Math.round(Math.min(1, lvl) * 100) + '%'; mm.style.background = lvl > 0.8 ? '#e0655a' : '#5fd39a';
     });
@@ -292,9 +291,9 @@
     if (id === 'master') { $('#vol').value = v; $('#vol').dispatchEvent(new Event('input')); }
     else if (id === 'bright') { $('#bright').value = v; $('#bright').dispatchEvent(new Event('input')); }
     else if (id === 'live') { const g = $('#liveGain'); if (g) { g.value = v; g.dispatchEvent(new Event('input')); } }
-    else { const n = Number(id), cur = xyState[n] || ResonanceXY.XY_DEFAULT; ovr.add(n); xyState[n] = { x: cur.x, y: cur.y, v }; keptXY[n] = { ...xyState[n] }; applyXY(n); send({ type: 'xy', stem: n, ...xyState[n] }); const m = document.querySelector(`.stemrow[data-id="${n}"] .xy-mini`); if (m) m.setXY(xyState[n]); el.querySelector('.ovr').classList.add('on'); }
+    else { const n = Number(id); ceil[n] = v; applyXY(n); el.querySelector('.ovr').classList.toggle('on', v < 0.995); }
   });
-  $('#mixGroups').addEventListener('click', (e) => { const b = e.target.closest('.ovr'); if (!b) return; const n = Number(b.closest('.ms').dataset.id); if (ovr.has(n)) ovr.delete(n); else ovr.add(n); b.classList.toggle('on', ovr.has(n)); });
+  $('#mixGroups').addEventListener('click', (e) => { const b = e.target.closest('.ovr'); if (!b) return; const n = Number(b.closest('.ms').dataset.id); delete ceil[n]; applyXY(n); b.classList.remove('on'); b.closest('.ms').querySelector('input').value = 1; });
   $('#mixerBtn').addEventListener('click', () => { const m = $('#mixer'); m.hidden = !m.hidden; mixerSync(); });
   $('#mixClose').addEventListener('click', () => { $('#mixer').hidden = true; });
   /* Tabs: Configure (set up the show), Perform (play it), People (the room). Perform stays underneath the others, so the audio and the picture never stop. */

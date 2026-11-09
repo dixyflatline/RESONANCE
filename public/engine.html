@@ -209,7 +209,7 @@
   <div class="brand">RESONANCE</div>
   <nav class="tabs"><a class="tab" data-tab="configure">Configure</a><a class="tab on" data-tab="perform">Perform</a><a class="tab" data-tab="chords">Chords</a><a class="tab" data-tab="people">People</a></nav>
   <span style="flex:1"></span>
-  <button id="mixerBtn" class="pill" type="button" title="Mixer: faders override the audience on each instrument">Mixer</button>
+  <button id="mixerBtn" class="pill" type="button" title="Mixer: each fader is the loudest the audience can make that instrument">Mixer</button>
   <span style="display:flex;gap:8px;align-items:center"><span id="onAirPill" class="pill onair" hidden title="The audio engine is live"><i></i><span>● ON AIR</span></span><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button></span>
   <button id="menuBtn" hidden aria-label="Menu">☰</button><button id="peopleBtn" hidden type="button">People</button>
 </header>
@@ -282,7 +282,7 @@
     <div id="chordBars"></div>
   </div>
   <div id="songName" hidden></div>
-  <div id="mixer" hidden><div class="mhead"><b>Mixer</b><small>A fader is your override: it beats the audience. Tap OVR to hand the track back.</small><button id="mixClose" type="button">Hide</button></div><div id="mixGroups"></div></div>
+  <div id="mixer" hidden><div class="mhead"><b>Mixer</b><small>A fader is the loudest the audience can make that track. Their volume bar still moves smoothly; it is scaled down to your ceiling and they never see it. Tap OVR to lift the ceiling.</small><button id="mixClose" type="button">Hide</button></div><div id="mixGroups"></div></div>
   <div id="gate">
     <h1>RESONANCE</h1>
     <p>This tab is Dantian 丹田, the audio engine. Route this computer's audio output to the PA, then press ON AIR once (the browser needs one click before it makes sound). Daqian 大千 (the audience's phones) join from the ☰ menu (QR code).</p>
