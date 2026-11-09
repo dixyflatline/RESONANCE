@@ -356,6 +356,10 @@
   body:not([data-tab="perform"]) #mixerRow { display:none; }
   #pNatC { display:none; } /* nature samples are switched on and off in the mixer too */
   .chips[data-host=core], #pCoreC .ph { display:none; } /* the core synth is switched on and off in the mixer; only the gong stays here */
+  /* STOP ALL lives in the box on the left; the gong is in the top bar */
+  #pCoreC #stopTop { display:block; width:100%; height:48px; padding:0; font-size:15px; letter-spacing:.14em; }
+  #topbar #pGong { display:flex; align-items:center; margin-right:4px; } #topbar #pGong .stemrow { display:flex; margin:0; } #topbar #pGong .stem { width:auto; min-height:0; height:34px; padding:0 16px; display:flex; align-items:center; background:#5a3d0e; border:2px solid #e8a33d; border-radius:8px; } #topbar #pGong .stem::before { content:'SOUND THE GONG'; font-size:12px; font-weight:800; letter-spacing:.1em; color:#ffd58a; }
+  body:not([data-tab="perform"]) #pGong { display:none; }
   #gate { z-index:6; background:rgba(11,14,28,.97); }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
@@ -371,7 +375,7 @@
   <div class="brand">RESONANCE</div>
   <nav class="tabs"><a class="tab" data-tab="configure">Configure</a><a class="tab on" data-tab="perform">Perform</a><a class="tab" data-tab="chords">Chords</a><a class="tab" data-tab="people">People</a><a class="tab" data-tab="licks">Licks</a></nav>
   <span style="flex:1"></span>
-  <button id="stopTop" type="button" title="Stops every instrument with a 1 second fade. Stays on air. Pick a song in Tonight to start again.">STOP ALL</button>
+  <span id="pGong" data-host="climax"></span>
   <button id="mixerBtn" class="pill" type="button" title="Mixer: each fader is the loudest the audience can make that instrument">Mixer</button>
   <span style="display:flex;gap:8px;align-items:center"><span id="onAirPill" class="pill onair" hidden title="The audio engine is live"><i></i><span>● ON AIR</span></span><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button></span>
   <button id="menuBtn" hidden aria-label="Menu">☰</button><button id="peopleBtn" hidden type="button">People</button>
@@ -408,7 +412,7 @@
   </div>
   </div>
   <div class="pcard" id="pLiveC"><div class="ph"><b>Live instrument</b><span id="pLiveLine">Line in</span></div><div id="pLiveHost" data-host="live"></div></div>
-  <div class="pcard" id="pCoreC"><div class="ph"><b>Core synth</b></div><div class="chips" data-host="core"></div><div id="pGong" data-host="climax"></div></div>
+  <div class="pcard" id="pCoreC"><div class="ph"><b>Core synth</b></div><div class="chips" data-host="core"></div><button id="stopTop" type="button" title="Stops every instrument with a 1 second fade. Stays on air. Pick a song in Tonight to start again.">STOP ALL</button></div>
   <div class="pcard" id="pNatC"><div class="ph"><b>Nature samples</b></div><div class="chips" data-host="nature"></div></div>
   
   <div id="dock">
