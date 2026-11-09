@@ -345,7 +345,7 @@
   #mixer .ms input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:28px; margin-top:-11px; border-radius:6px; background:#dfe6ff; border:2px solid #7aa2ff; box-shadow:0 1px 6px #0008; }
   #mixer .ms input[type=range]::-moz-range-thumb { width:10px; height:24px; border-radius:6px; background:#dfe6ff; border:2px solid #7aa2ff; }
   #mixer .ms .mm { position:absolute; right:0; top:0; height:92px; }
-  #mixer .ms { min-width:40px; }
+  #mixer .ms { min-width:40px; } #mixer .ms .ovr { font-size:10px; padding:2px 8px; border-radius:99px; letter-spacing:.05em; } #mixer .ms .ovr.on { background:#1e6b4a; border-color:#2e8f66; color:#e8fff3; }
   /* the Perform page scrolls as a whole; the mixer floats along the bottom */
   body { height:auto; min-height:100vh; grid-template-rows:48px auto auto; align-content:start; }
   body:not([data-tab="perform"]) { height:100vh; overflow:hidden; }
@@ -355,6 +355,7 @@
   #mixerRow { position:fixed; left:0; right:0; bottom:0; z-index:45; padding:0 16px 12px; pointer-events:none; } #mixerRow #mixer { pointer-events:auto; background:rgba(14,18,36,.95); backdrop-filter:blur(8px); box-shadow:0 -8px 28px #000a; }
   body:not([data-tab="perform"]) #mixerRow { display:none; }
   #pMore { display:none; } /* fades and export are not needed on Perform (the controls stay in the page, hidden, at their defaults) */
+  .chips[data-host=core], #pCoreC .ph { display:none; } /* the core synth is switched on and off in the mixer; only the gong stays here */
   #gate { z-index:6; background:rgba(11,14,28,.97); }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
@@ -450,7 +451,7 @@
     </div>
   </template>
 </section>
-<div id="mixerRow"><div id="mixer"><div class="mhead"><b>Mixer</b><small>A fader is the loudest the audience can make that track. Their volume bar still moves smoothly; it is scaled down to your ceiling and they never see it. Tap OVR to lift the ceiling.</small><button id="mixClose" type="button">Hide</button></div><div id="mixGroups"></div></div></div>
+<div id="mixerRow"><div id="mixer"><div class="mhead"><b>Mixer</b><small>A fader is the loudest the audience can make that track; the button under it switches the instrument on or off.</small><button id="mixClose" type="button">Hide</button></div><div id="mixGroups"></div></div></div>
 <main>
   <div id="pMid">
     <div class="pgh"><b>Melodic</b><span id="pTplM">Tap an instrument to open its full XY pad.</span></div><div class="pgrid" data-host="melodic"></div>

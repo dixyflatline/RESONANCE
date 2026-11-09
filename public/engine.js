@@ -326,13 +326,14 @@
   function buildMixer() {
     const defs = (cfg && cfg.stems) || [], key = defs.map((d) => d.id).join(',');
     if (key === mixKey) return; mixKey = key;
-    const strip = (id, name, o) => `<div class="ms" data-id="${id}" title="${String(name).replace(/"/g, '')}"><div class="mf"><input type="range" min="0" max="1" step="0.01" value="0.8" ${o.attr || ''}><div class="mm"><i></i></div></div><button class="ovr" type="button" ${o.noOvr ? 'disabled' : ''}>OVR</button><span>${String(name).replace(/[<>&]/g, '')}</span></div>`;
+    const strip = (id, name, o) => `<div class="ms" data-id="${id}" title="${String(name).replace(/"/g, '')}"><div class="mf"><input type="range" min="0" max="1" step="0.01" value="0.8" ${o.attr || ''}><div class="mm"><i></i></div></div><button class="ovr" type="button" title="Switch this instrument on or off" ${o.noOvr ? 'disabled' : ''}>OFF</button><span>${String(name).replace(/[<>&]/g, '')}</span></div>`;
     const grp = (name, col, strips) => `<div class="mg" style="--gc:${col}"><b>${name}</b><div class="mstrips">${strips}</div></div>`;
     let html = MIXG.map(([g, n, c]) => { const l = defs.filter((d) => d.group === g); return l.length ? grp(n, c, l.map((d) => strip(d.id, d.name, {})).join('')) : ''; }).join('');
     const gong = defs.filter((d) => d.group === 'gong' || d.oneShot);
-    html += grp('Master', '#c9d6ff', strip('live', 'Live', { noOvr: true }) + gong.map((d) => strip(d.id, d.name, {})).join('') + strip('bright', 'Bright', { noOvr: true }) + strip('master', 'Master', { noOvr: true }));
+    html += grp('Master', '#c9d6ff', strip('live', 'Live', {}) + gong.map((d) => strip(d.id, d.name, { noOvr: true })).join('') + strip('bright', 'Bright', { noOvr: true }) + strip('master', 'Master', { noOvr: true }));
     $('#mixGroups').innerHTML = html;
   }
+  function setOnOff(b, on) { b.classList.toggle('on', on); const t = on ? 'ON' : 'OFF'; if (b.textContent !== t) b.textContent = t; }
   function mixerSync() {
     if ($('#mixer').hidden) return; buildMixer();
     const lvlMaster = (() => { if (!analyserMaster) return 0; const b = new Float32Array(analyserMaster.fftSize); analyserMaster.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return Math.min(1, Math.sqrt(s / b.length) * 4); })();
@@ -340,8 +341,8 @@
       const id = el.dataset.id, inp = el.querySelector('input'), mm = el.querySelector('.mm i'), ob = el.querySelector('.ovr'); let val = null, lvl = 0;
       if (id === 'master') { val = Number($('#vol').value); lvl = lvlMaster; inp.max = '1.2'; }
       else if (id === 'bright') val = Number($('#bright').value);
-      else if (id === 'live') { const g = $('#liveGain'); if (g) { val = Number(g.value); inp.max = '2'; } else inp.disabled = true; }
-      else { const st = stems.get(Number(id)); val = ceil[id] ?? 1; lvl = st ? st.level : 0; ob.classList.toggle('on', val < 0.995); }
+      else if (id === 'live') { const g = $('#liveGain'); if (g) { val = Number(g.value); inp.max = '2'; } else inp.disabled = true; setOnOff(ob, !!(live.on && !liveMuted)); }
+      else { const st = stems.get(Number(id)); val = ceil[id] ?? 1; lvl = st ? st.level : 0; setOnOff(ob, desired.has(Number(id))); }
       if (document.activeElement !== inp && val != null) inp.value = val;
       mm.style.height = Math.round(Math.min(1, lvl) * 100) + '%'; mm.style.background = lvl > 0.8 ? '#e0655a' : '#5fd39a';
     });
@@ -352,9 +353,12 @@
     if (id === 'master') { $('#vol').value = v; $('#vol').dispatchEvent(new Event('input')); }
     else if (id === 'bright') { $('#bright').value = v; $('#bright').dispatchEvent(new Event('input')); }
     else if (id === 'live') { const g = $('#liveGain'); if (g) { g.value = v; g.dispatchEvent(new Event('input')); } }
-    else { const n = Number(id); ceil[n] = v; applyXY(n); el.querySelector('.ovr').classList.toggle('on', v < 0.995); }
+    else { const n = Number(id); ceil[n] = v; applyXY(n); }
   });
-  $('#mixGroups').addEventListener('click', (e) => { const b = e.target.closest('.ovr'); if (!b) return; const n = Number(b.closest('.ms').dataset.id); delete ceil[n]; applyXY(n); b.classList.remove('on'); b.closest('.ms').querySelector('input').value = 1; });
+  $('#mixGroups').addEventListener('click', (e) => { /* the button under a fader switches that instrument on or off (the same as the instrument's own button) */
+    const b = e.target.closest('.ovr'); if (!b || b.disabled) return; const id = b.closest('.ms').dataset.id;
+    if (id === 'live') $('#liveOn').click(); else send({ type: 'toggle', stem: Number(id) });
+  });
   $('#mixerBtn').addEventListener('click', () => { const m = $('#mixer'); m.hidden = !m.hidden; mixerSync(); });
   $('#mixClose').addEventListener('click', () => { $('#mixer').hidden = true; });
   /* Tabs: Configure (set up the show), Perform (play it), People (the room). Perform stays underneath the others, so the audio and the picture never stop. */
