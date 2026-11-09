@@ -805,7 +805,7 @@
     for (const [id, st] of stems) {
       if (!st.buffer) continue;
       const want = desired.has(id);
-      if (want && !st.voice && songOn) { st.voice = startVoice(st, st.def.oneShot ? nextBoundary(barLen()) : when); /* a strike always lands on a bar line */
+      if (want && !st.voice && (songOn || st.def.group === 'core')) { /* the core synth may sound before the song starts: it is the bed the song comes in on */ st.voice = startVoice(st, st.def.oneShot ? nextBoundary(barLen()) : when); /* a strike always lands on a bar line */
         if (st.roll) sched[id] = +((when - t0) / beatLen()).toFixed(3); } /* the phones' piano roll shows where the layer comes in (in beats on the same clock as the ticks) */
       else if (!want && st.voice) {
         if (st.voice.end && st.voice.end <= ctx.currentTime) { st.voice = null; st.stopUntil = 0; } /* a finished strike: nothing to fade */
@@ -973,7 +973,8 @@
     if (songOn || precount) return;
     if (rendering || switching || freshening) { toast('song', 'err', 'Still rendering: try again in a moment.'); return; }
     if (stale) { await freshen(); }
-    const bl = beatLen(), nIn = 2 * (cfg.beatsPerBar || 4) /* a two-bar count-in */, tStart = ctx.currentTime + 0.2 + nIn * bl;
+    const bl = beatLen(), nIn = 2 * (cfg.beatsPerBar || 4) /* a two-bar count-in */; let tStart = ctx.currentTime + 0.2 + nIn * bl;
+    if (anyVoice() && tStart > t0) tStart = t0 + Math.ceil((tStart - t0) / barLen()) * barLen(); /* the core synth is already sounding: bar 1 lands on its bar grid, so it stays in time */
     t0 = tStart; lastBeat = -1; runStart = null; runEnded = false; songOn = true; precount = { t0: tStart, bl, n: nIn, shown: -1 };
     const sched = {};
     for (const [id, st] of stems) if (st.buffer && desired.has(id) && !st.voice) { st.voice = startVoice(st, tStart); if (st.roll) sched[id] = 0; }
@@ -1519,13 +1520,19 @@
     if (!r.ok) { let m = ''; try { m = (await r.json()).error; } catch { /* no body */ } throw new Error(m || `HTTP ${r.status}`); }
     return r.json();
   }
+  /* The instruments that are on (by name, which survives a kit change). A fingerprint saves them and switches them on again when it loads. */
+  const activeNames = () => [...desired].map((id) => { const st = stems.get(id); return st && st.def.name; }).filter(Boolean);
+  function armNames(names) { /* switch these instruments on (armed: they sound when the song starts; the core synth sounds at once) */
+    const want = new Set(names || []);
+    for (const [id, st] of stems) if (want.has(st.def.name) && !desired.has(id)) { send({ type: 'set', stem: id, on: true }); }
+  }
   async function fpRecipe() {
     const kd = await fpFetchJson('/api/kits'), pk = (kd.current && kd.current.picks) || {};
     const varSeeds = {}; for (const [id, v] of varSeed) varSeeds[id] = v;
     const xy = {}; for (const [id, p] of Object.entries(keptXY)) xy[id] = { x: p.x, y: p.y, v: p.v };
     return { base: kd.base, picks: { kit: pk.kit && pk.kit !== 'mix' ? pk.kit : null, mix: pk.mix || null, melodic: pk.melodic || null, rhythmic: pk.rhythmic || null },
       tempo: cfg.tempo, tempoOverride, beatsPerBar: cfg.beatsPerBar, timeSel: { ...timeSel }, key, seed, varSeeds, lush: { ...lush }, custom: custom || null, xmlName: typeof xmlName === 'string' ? xmlName : null,
-      micro: slotList().length ? microNow() : null, xy, sampleRate: ctx.sampleRate };
+      micro: slotList().length ? microNow() : null, xy, active: activeNames(), sampleRate: ctx.sampleRate };
   }
   /* Freeze what is live: encode every generated stem (and its layers) as FLAC, hash the bytes, upload, then save the manifest. */
   async function fpSave({ name, mood, asNew, reprove }) {
@@ -1644,6 +1651,7 @@
       if (r.micro) applyKitMicro(r.micro);
       stale = false; t0 = ctx.currentTime + 0.1; lastBeat = -1; if (runStart !== null) runStart = null;
       buildStemRows(); applyFx(); reconcile(); renderRows(); kitBar(); updateRunInfo();
+      armNames(r.active); /* the instruments this fingerprint was saved with come on (armed) */
       /* 6. what we can say about it */
       const rebuilt = fp.misses;
       if (!rebuilt && !problems.length) fp.status = { kind: 'proven', text: `Proven: ${[...stems.values()].filter((s) => s.buffer && s.buffer.fromFp).length} stems from the saved audio, nothing rendered`, rebuilt: 0 };
@@ -1708,14 +1716,53 @@
   $('#fadeOut').addEventListener('input', (e) => { fadeOutSec = Number(e.target.value); showFade(); });
   $('#vol').addEventListener('input', (e) => master && master.gain.setTargetAtTime(Number(e.target.value), ctx.currentTime, 0.05));
   $('#bright').addEventListener('input', (e) => send({ type: 'param', name: 'brightness', value: Number(e.target.value) }));
-  $('#stopAll').addEventListener('click', () => { /* STOP ALL: everything fades out over one second, right now, and the engine stays on air */
+  function fadeStopAll() { /* STOP ALL: everything fades out over one second, right now, and the engine stays on air */
     const n = [...stems.values()].filter((s) => s.voice).length;
     send({ type: 'stopAll' }); desired = new Set();
     if (ctx) { cancelFinale(); for (const st of stems.values()) if (st.voice) { st.stopUntil = stopVoice(st.voice, ctx.currentTime + LEAD, st, 1); st.voice = null; } }
-    pendingStop = false; clearTimeout(stopTimer);
+    pendingStop = false; clearTimeout(stopTimer); songIdle(); return n;
+  }
+  $('#stopAll').addEventListener('click', () => {
+    const n = fadeStopAll();
     toast('stop', 'ok', n ? `✓ Stopped ${n} stem${n > 1 ? 's' : ''} (1 s fade). Still on air.` : '✓ Nothing was playing');
-    btnState($('#stopAll'), '✓ Stopped', 'ok'); songIdle();
+    btnState($('#stopAll'), '✓ Stopped', 'ok'); tonight.current = null; renderTonight();
   });
+
+  // ---------------- Tonight: the set list. Click a song: fade out the current one (1 s), load its fingerprint, start it after the two-bar count-in ----------------
+  const tonight = { name: '', items: [], current: null, loading: null, busy: false, secs: {}, total: 0 };
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  function renderTonight() {
+    const rows = $('#slRows'); if (!rows) return;
+    rows.innerHTML = tonight.items.length ? tonight.items.map((it, i) => {
+      const cls = tonight.loading === it.id ? 'load' : tonight.current === it.id ? 'cur' : it.ok ? '' : 'bad';
+      const st = tonight.loading === it.id ? 'loading…' : tonight.current === it.id ? 'playing' : (tonight.secs[it.id] ? 'played' : '');
+      return `<button data-i="${i}" class="${cls}" ${it.ok ? '' : 'disabled title="No fingerprint with this id"'}><span>${i + 1}. ${esc(it.name)}${it.mood ? ` <span class="muted">· ${esc(it.mood)}</span>` : ''}</span><span class="muted">${st}${tonight.secs[it.id] ? ' ' + mmss(tonight.secs[it.id]) : ''}</span></button>`;
+    }).join('') : '<span class="muted">No songs. Add fingerprint ids to a file in setlists/.</span>';
+    const t = $('#slTotal'); if (t) t.textContent = tonight.total ? `Total ${mmss(tonight.total)}` : '';
+  }
+  async function loadSetlist(name) {
+    try { const d = await fpFetchJson(`/api/setlists/${name}`); tonight.name = d.name; tonight.items = d.items; } catch (e) { tonight.items = []; toast('tonight', 'err', `Set list: ${e.message}`); }
+    renderTonight();
+  }
+  async function playSong(i) {
+    const it = tonight.items[i]; if (!it || !it.ok || tonight.busy) return;
+    if (!started) { toast('tonight', 'err', 'Press ON AIR first.'); return; }
+    tonight.busy = true; tonight.loading = it.id; renderTonight();
+    try {
+      const armed = activeNames(); /* what the performer switched on (the core synth, say) is kept for the next song */
+      if (songOn || precount || anyVoice()) { fadeStopAll(); await sleep(1150); } /* the song in the room fades out first */
+      tonight.current = null;
+      await fpLoad(it.id);
+      armNames(armed);
+      await startSong();
+      tonight.current = it.id;
+    } catch (e) { toast('tonight', 'err', `${it.name}: ${e.message}`, 9000); }
+    finally { tonight.busy = false; tonight.loading = null; renderTonight(); }
+  }
+  $('#slRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) playSong(Number(b.dataset.i)); });
+  $('#slSel').addEventListener('change', (e) => loadSetlist(e.target.value));
+  setInterval(() => { if (songOn && tonight.current) { tonight.secs[tonight.current] = (tonight.secs[tonight.current] || 0) + 1; tonight.total++; renderTonight(); } }, 1000);
+  (async () => { try { const d = await fpFetchJson('/api/setlists'); $('#slSel').innerHTML = d.setlists.map((n) => `<option>${esc(n)}</option>`).join(''); if (d.setlists.length) await loadSetlist(d.setlists[0]); else renderTonight(); } catch { renderTonight(); } })();
   $('#startSong').addEventListener('click', startSong);
   $('#regen').addEventListener('click', async () => { const k = $('#key').value, s0 = seed; key = k; varSeed.clear(); seed = Math.floor(Math.random() * 1e6); if (!(await regenerate(cfg.tempo, 'New variation', $('#regen')))) seed = s0; else saveSettingsSoon(); });
   $('#key').addEventListener('change', async () => { const prev = key; key = $('#key').value; if (!(await regenerate(cfg.tempo, `Key ${key}`, $('#key')))) { key = prev; $('#key').value = prev; } });

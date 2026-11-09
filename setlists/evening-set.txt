@@ -1,0 +1,5 @@
+# Evening set: one fingerprint id per line, in playing order
+mystic
+minimal
+minimal2
+def1

@@ -153,6 +153,9 @@
   button.busy { border-color:#7a6a2f; background:#26210f; color:#ffeaa8; cursor:progress; } button.done { border-color:#2e6b4b; background:#10241b; color:#d4f5e2; }
   #xmlBox button.lit { border-color:var(--accent); background:rgba(127,179,255,.16); color:#fff; box-shadow:0 0 0 1px var(--accent) inset, 0 0 12px rgba(127,179,255,.35); }
   select:disabled, button:disabled { opacity:.6; }
+  #slRows { display:flex; flex-direction:column; gap:5px; }
+  #slRows button { display:flex; justify-content:space-between; align-items:center; gap:8px; text-align:left; width:100%; }
+  #slRows button.cur { background:#16352a; border-color:#2e6b52; } #slRows button.load { background:#3a3014; border-color:#8a6a22; } #slRows button.bad { opacity:.5; }
   #dock { position:sticky; bottom:-18px; margin:0 -18px -18px; padding:12px 18px; background:var(--panel); border-top:1px solid var(--line); display:grid; grid-template-columns:1.4fr 1fr; gap:8px; z-index:3; box-shadow:0 -10px 18px rgba(0,0,0,.35); }
   #dock #regen { background:#27406e; border-color:#3d5f9c; font-weight:600; }
   .liverow .stem[data-state=playing] .dot { background:var(--c); } .livegear { flex:none; align-self:center; padding:4px 8px; font-size:13px; border-radius:8px; } .livegear[aria-expanded=true] { border-color:var(--accent); }
@@ -234,6 +237,10 @@
   <label><span class="label">Brightness (sensor-ready param)</span><input id="bright" type="range" min="0" max="1" step="0.01" value="0.85"></label>
   <label><span class="label">Master volume</span><input id="vol" type="range" min="0" max="1.2" step="0.01" value="0.9"></label>
   <button id="export" title="Download the generated stems as WAV loops">Export WAVs</button>
+  <div id="tonight" style="margin-top:6px">
+    <div class="label" style="display:flex;gap:8px;align-items:center;margin-bottom:6px">Tonight<select id="slSel" title="Set list: a text file in setlists/ that orders fingerprints" style="flex:1"></select><span id="slTotal" class="muted"></span></div>
+    <div id="slRows"></div>
+  </div>
   <div id="dock">
     <button id="regen" hidden title="New random seed: new melodies, bells, arp, bass and rhythm details. Swaps in on the next bar.">New variation</button>
     <button id="startSong" class="startsong" title="Start the chord progression at bar 1 after a two-bar count-in. The instruments you have switched on enter together on bar 1.">Start song</button>
