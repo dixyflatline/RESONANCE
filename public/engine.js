@@ -602,10 +602,18 @@
       const sel = $('#liveDev'); if (!sel) return;
       sel.innerHTML = ''; sel.add(new Option('Default input', ''));
       liveDevs.forEach((d, i) => sel.add(new Option(d.label || 'Input ' + (i + 1), d.deviceId)));
+      /* Line in and Bluetooth are always in the list; when none is found the entry is greyed out and says why */
+      const named = liveDevs.some((d) => d.label), BT = /bluetooth|airpods|beats|buds|headset|\bbt\b/i, BUILT = /built-in|macbook|internal|default/i, LINE = /line|external|usb|interface|scarlett|focusrite|presonus|behringer|audient|motu|rme|aggregate|mixer/i;
+      const hasBt = liveDevs.some((d) => BT.test(d.label)), hasLine = liveDevs.some((d) => !BT.test(d.label) && !BUILT.test(d.label) && LINE.test(d.label));
+      const why = named ? null : 'the browser shows input names only after the microphone is allowed: press UNMUTE on Perform once';
+      const ghost = (t) => { const o = new Option(t, ''); o.disabled = true; sel.add(o); };
+      if (!hasLine) ghost('Line in · not available: ' + (why || 'no line-in or audio interface found; plug in a 3.5 mm cable or a USB interface'));
+      if (!hasBt) ghost('Bluetooth · not available: ' + (why || 'no Bluetooth input found; connect the device in the Mac Bluetooth settings first'));
       sel.value = [...sel.options].some((o) => o.value === L.dev) ? L.dev : '';
       const role = $('#liveRole'); if (role) role.textContent = sel.value ? sel.selectedOptions[0].text : 'mic · line in';
     } catch { /* no device list */ }
   }
+  try { if (navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', () => listInputs()); } catch { /* no device events */ }
   function liveStop() {
     if (live.stream) live.stream.getTracks().forEach((t) => t.stop());
     for (const n of [live.src, live.split, live.trim, live.an, live.dry, ...Object.values(live.sends)]) { try { n && n.disconnect(); } catch { /* gone */ } }
@@ -669,6 +677,7 @@
     $('#liveDry').addEventListener('change', (e) => { L.dry = e.target.checked; keepLive(); liveRoute(); });
     $('#liveClean').addEventListener('change', (e) => { L.clean = e.target.checked; keepLive(); if (live.on) liveStart(); });
     $('#liveCh').addEventListener('change', (e) => { L.ch = e.target.value; keepLive(); if (live.on) liveStart(); });
+    listInputs();
     $('#liveDev').addEventListener('change', (e) => { L.dev = e.target.value; keepLive(); if (live.on) liveStart(); else listInputs(); });
     openLive(L.open); liveNote(liveMsg || 'Use headphones with the built-in microphone, or the speakers will feed back into it.', liveErr);
     listInputs(); liveRoute();
