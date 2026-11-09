@@ -299,12 +299,13 @@
   $('#mixClose').addEventListener('click', () => { $('#mixer').hidden = true; });
   /* Tabs: Configure (set up the show), Perform (play it), People (the room). Perform stays underneath the others, so the audio and the picture never stop. */
   function showTab(t) {
-    if (!['configure', 'perform', 'people'].includes(t)) t = 'perform';
+    if (!['configure', 'perform', 'chords', 'people'].includes(t)) t = 'perform';
     document.body.dataset.tab = t;
     document.querySelectorAll('#topbar .tab').forEach((a) => a.classList.toggle('on', a.dataset.tab === t));
     if (t === 'people') openPeople(); else closePeople();
     if (t === 'configure') { try { loadKits(); } catch { /* the sheet shows its own error */ } try { fpSheet(); } catch { /* same */ } slEdLoadList(); }
     if (t === 'perform') mixerSync();
+    if (t === 'chords') { try { if (ctx && cfg) updateChords(Math.max(0, ctx.currentTime - t0)); } catch { /* no chart yet */ } chBuilt = ''; updateChordsTab(); }
   }
   document.querySelectorAll('#topbar .tab').forEach((a) => a.addEventListener('click', () => showTab(a.dataset.tab)));
   /* Step IV: edit a set list (order, remove, add) and save it as setlists/<name>.txt */
@@ -1378,6 +1379,33 @@
     }
     const f = document.querySelector('#chordBars .now .fill'); if (f) f.style.width = ((barF - bar) * 100).toFixed(1) + '%';
   }
+
+  /* Chords tab: the whole progression, four bars to a row, the bar that is sounding lit, with the beat. */
+  let chBuilt = '', chBar = -1, chBeat = -1, onAirAt = 0;
+  function updateChordsTab() {
+    if (document.body.dataset.tab !== 'chords') return;
+    const grid = $('#chGrid');
+    if (!chordTL || !ctx) { grid.innerHTML = '<div class="bn" style="grid-column:1/-1">Press ON AIR on the Perform tab to see the chart.</div>'; chBuilt = ''; return; }
+    if (!onAirAt) onAirAt = Date.now();
+    const L = chordTL.bars, bpb = cfg.beatsPerBar || 4, pos = ctx.currentTime - t0, barF = pos >= 0 ? ((pos / barLen()) % L + L) % L : -1, bar = barF >= 0 ? Math.floor(barF) : -1, beat = barF >= 0 ? Math.floor((barF - bar) * bpb) : -1;
+    const within = (b) => chordTL.chords.filter((c) => c.start < b + 1 && c.start + c.len > b);
+    if (chBuilt !== chordKey) {
+      chBuilt = chordKey; chBar = -2;
+      grid.innerHTML = Array.from({ length: L }, (_, b) => { const w = within(b), two = w.length > 1; return `<div class="chc${two ? ' two' : ''}" data-b="${b}"><div class="bn">${b + 1}</div><div class="nm">${w.map((c) => c.name).join('<i>·</i>')}</div><div class="dots">${Array.from({ length: bpb }, () => '<span></span>').join('')}</div></div>`; }).join('');
+      const title = custom ? (custom.title || xmlName.replace(/\.(musicxml|mxl|xml)$/i, '')) : ((tonight && tonight.items && tonight.items.find((x) => x.id === tonight.current) || {}).name || 'Built-in progression');
+      $('#chTitle').textContent = title;
+      $('#chInfo').textContent = `Key ${chordTL.keyName || key} · ${(timeSel && timeSel.meter) || '4/4'} · ${cfg.tempo} BPM · ${L} bars, repeats until the gong`;
+    }
+    if (bar !== chBar || beat !== chBeat) {
+      chBar = bar; chBeat = beat;
+      grid.querySelectorAll('.chc').forEach((el) => { const on = Number(el.dataset.b) === bar; el.classList.toggle('now', on); el.querySelectorAll('.dots span').forEach((d, k) => d.classList.toggle('on', on && k === beat)); });
+    }
+    const mm = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`, up = (Date.now() - onAirAt) / 1000;
+    $('#chClock').textContent = `Song ${pos >= 0 ? mm(pos) : '--:--'}\nOn air ${Math.floor(up / 3600)}:${mm(up % 3600)}`;
+    const items = (tonight && tonight.items) || [], i = items.findIndex((x) => x.id === tonight.current), nx = i >= 0 ? items[i + 1] : null;
+    $('#chNext').textContent = nx ? `Next: ${nx.name}, after the fade-out and a 2-bar count-in.` : i >= 0 ? 'This is the last song in the set list.' : '';
+  }
+  setInterval(updateChordsTab, 100);
 
   function draw() {
     requestAnimationFrame(draw);

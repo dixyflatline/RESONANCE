@@ -186,6 +186,13 @@
   #cfg .sheet { width:100%; max-height:none; border:0; border-radius:0; background:transparent; overflow:visible; } #cfg .sheet > header { padding:0 0 8px; border:0; } #kitsClose, #fpClose { display:none; } #cfg .sheet > footer { padding:8px 0 0; }
   #cfg section { margin:0; } #cfg #xmlBox { margin:0; }
   #slEdRows { display:flex; flex-direction:column; gap:4px; } .slr { display:flex; align-items:center; gap:8px; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:#0f1322; } .slr .n { color:var(--muted); width:22px; } .slr .t { flex:1; } .slr .t small { color:var(--muted); } .slr button { padding:1px 7px; font-size:12px; }
+  #vChords { position:fixed; left:0; right:0; top:48px; bottom:0; z-index:50; background:var(--bg); overflow:auto; padding:14px 20px 20px; display:none; flex-direction:column; gap:14px; } body[data-tab="chords"] #vChords { display:flex; }
+  #chHead { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; } #chTitle { font-size:30px; font-weight:700; } #chInfo { color:var(--muted); font-size:13px; margin-top:2px; } #chClock { color:var(--muted); font-size:13px; text-align:right; white-space:pre; }
+  #chGrid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); grid-auto-rows:minmax(110px,1fr); gap:10px; }
+  .chc { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:8px 12px 10px; display:flex; flex-direction:column; min-width:0; } .chc.now { background:#1d2a66; border-color:#7aa2ff; } .chc .bn { font-size:11px; color:var(--muted); } .chc.now .bn { color:#c9d6ff; }
+  .chc .nm { flex:1; display:flex; align-items:center; justify-content:center; gap:14px; font-weight:700; font-size:clamp(22px,4.2vw,64px); white-space:nowrap; } .chc.two .nm { font-size:clamp(18px,3vw,46px); } .chc .nm i { font-style:normal; font-weight:400; color:var(--muted); font-size:.45em; }
+  .chc .dots { display:flex; gap:8px; justify-content:center; } .chc .dots span { width:12px; height:12px; border-radius:50%; border:1px solid transparent; } .chc.now .dots span { border-color:#7aa2ff; } .chc.now .dots span.on { background:#7aa2ff; }
+  #chNext { color:var(--muted); font-size:13px; }
   #people { top:48px; z-index:50; background:var(--bg); backdrop-filter:none; } #people .sheet { width:min(1100px,100%); } #pplClose { display:none; }
 #bpmRow{display:flex;align-items:center;gap:4px}#bpmRow input{flex:1;min-width:0}#bpmRow button{width:40px;padding:6px 0;font-size:20px;line-height:1}#bpmNow{font-size:26px;margin-left:6px;vertical-align:middle}#bpmTgt{margin-left:8px}
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
@@ -200,7 +207,7 @@
 <div id="srvBanner" hidden role="alert"></div>
 <header id="topbar">
   <div class="brand">RESONANCE</div>
-  <nav class="tabs"><a class="tab" data-tab="configure">Configure</a><a class="tab on" data-tab="perform">Perform</a><a class="tab" data-tab="people">People</a></nav>
+  <nav class="tabs"><a class="tab" data-tab="configure">Configure</a><a class="tab on" data-tab="perform">Perform</a><a class="tab" data-tab="chords">Chords</a><a class="tab" data-tab="people">People</a></nav>
   <span style="flex:1"></span>
   <button id="mixerBtn" class="pill" type="button" title="Mixer: faders override the audience on each instrument">Mixer</button>
   <span style="display:flex;gap:8px;align-items:center"><span id="onAirPill" class="pill onair" hidden title="The audio engine is live"><i></i><span>● ON AIR</span></span><span id="srvPill" class="pill ok" title="Server status"><i></i><span>Server OK</span></span><button id="gatePill" class="pill gate" type="button" hidden title="Is the room open to the audience? It opens when you press Start, and closes by itself 15 minutes after the engine goes away. Click to open or close it by hand."><i></i><span>Audience</span></button></span>
@@ -381,6 +388,11 @@
       </div>
     </div>
   </div>
+</section>
+<section id="vChords" aria-label="Chords">
+  <div id="chHead"><div><div id="chTitle">–</div><div id="chInfo"></div></div><div id="chClock"></div></div>
+  <div id="chGrid"></div>
+  <div id="chNext"></div>
 </section>
 <div id="people" hidden>
   <div class="sheet" role="dialog" aria-label="People">
