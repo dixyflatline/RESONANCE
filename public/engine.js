@@ -1670,13 +1670,41 @@
   }
   const ceilByName = () => { const o = {}; for (const [id, v] of Object.entries(ceil)) { const st = stems.get(Number(id)); if (st && v < 0.995) o[st.def.name] = +v.toFixed(3); } return o; }; /* the mixer's ceilings, by instrument name (they survive a kit change) */
   function applyCeil(byName) { for (const k of Object.keys(ceil)) delete ceil[k]; for (const [id, st] of stems) { const v = byName && byName[st.def.name]; if (typeof v === 'number') ceil[id] = Math.max(0, Math.min(1, v)); applyXY(id); } }
+  /* The performance parameters of a fingerprint (recipe.play). The table of names, versions and 'when missing' rules is public/fp-schema.js; this is how each one is read and applied. */
+  const fpEl = (sel, v, evt) => { const e = $(sel); if (!e) throw new Error('control not found'); if (e.tagName === 'SELECT' && ![...e.options].some((o) => o.value === String(v))) throw new Error(`no such choice: ${v}`); if (e.value === String(v)) return; e.value = String(v); if (evt) e.dispatchEvent(new Event(evt, { bubbles: true })); };
+  const stemIdOf = (k) => { for (const [id, st] of stems) if (st.def.name === k) return id; return /^\d+$/.test(String(k)) && stems.has(Number(k)) ? Number(k) : null; }; /* by name; old fingerprints used ids */
+  const FP_PLAY = {
+    active:   { get: () => activeNames(), set: (v) => armNames(v) },
+    xy:       { get: () => { const o = {}; for (const [id, p] of Object.entries(keptXY)) { const st = stems.get(Number(id)); o[st ? st.def.name : id] = { x: p.x, y: p.y, v: p.v }; } return o; },
+                set: (v) => { for (const [k, p] of Object.entries(v || {})) { const id = stemIdOf(k); if (id == null) continue; xyState[id] = { x: p.x, y: p.y, v: p.v }; keptXY[id] = { x: p.x, y: p.y, v: p.v }; applyXY(id); send({ type: 'xy', stem: id, x: p.x, y: p.y, v: p.v }); } } },
+    ceil:     { get: () => ceilByName(), set: (v) => applyCeil(v) },
+    quantize: { get: () => $('#quantize').value, set: (v) => fpEl('#quantize', v, 'change') },
+    runs:     { get: () => $('#runs').value, set: (v) => fpEl('#runs', v, 'change') },
+    fadeIn:   { get: () => Number($('#fadeIn').value), set: (v) => fpEl('#fadeIn', v, 'input') },
+    fadeOut:  { get: () => Number($('#fadeOut').value), set: (v) => fpEl('#fadeOut', v, 'input') },
+    bright:   { get: () => Number($('#bright').value), set: (v) => fpEl('#bright', v, 'input') },
+    vol:      { get: () => Number($('#vol').value), set: (v) => fpEl('#vol', v, 'input') },
+    chordInst: { get: () => $('#chordInst').value, set: (v) => fpEl('#chordInst', v, 'change') },
+    xmlRead:  { get: () => $('#xmlRead').value, set: (v) => fpEl('#xmlRead', v) }, /* (no event: the chart is already parsed and saved in the recipe) */
+    xmlGrain: { get: () => $('#xmlGrain').value, set: (v) => fpEl('#xmlGrain', v) }
+  };
+  function fpPlayNow() { const p = { v: FpSchema.PLAY_V, ...(fp.unknown || {}) }; for (const k of Object.keys(FpSchema.PLAY)) { try { p[k] = FP_PLAY[k].get(); } catch { /* not readable now: left out, so loading keeps the current setting */ } } return p; }
+  function fpApplyPlay(play, only) { /* returns the names of parameters that could not be applied: a failure never stops the load */
+    const bad = [];
+    for (const [k, meta] of Object.entries(FpSchema.PLAY)) {
+      if (only && !only(k)) continue; const f = FP_PLAY[k]; if (!f) continue;
+      try { if (play && k in play) f.set(play[k]); else if (meta.miss === 'default') f.set(meta.dflt); }
+      catch (e) { bad.push(k); console.warn(`fingerprint: could not apply "${k}": ${e.message}`); }
+    }
+    return bad;
+  }
+  async function fpGet(id) { const o = FpSchema.migrate(await fpFetchJson(`/api/fingerprints/${id}`)); if (o.newer) o.manifest._newer = true; return o.manifest; } /* a fingerprint from any version, in the current shape */
   async function fpRecipe() {
     const kd = await fpFetchJson('/api/kits'), pk = (kd.current && kd.current.picks) || {};
     const varSeeds = {}; for (const [id, v] of varSeed) varSeeds[id] = v;
-    const xy = {}; for (const [id, p] of Object.entries(keptXY)) xy[id] = { x: p.x, y: p.y, v: p.v };
     return { base: kd.base, picks: { kit: pk.kit && pk.kit !== 'mix' ? pk.kit : null, mix: pk.mix || null, melodic: pk.melodic || null, rhythmic: pk.rhythmic || null },
       tempo: cfg.tempo, tempoOverride, beatsPerBar: cfg.beatsPerBar, timeSel: { ...timeSel }, key, seed, varSeeds, lush: { ...lush }, custom: custom || null, xmlName: typeof xmlName === 'string' ? xmlName : null,
-      micro: slotList().length ? microNow() : null, xy, active: activeNames(), ceil: ceilByName(), sampleRate: ctx.sampleRate };
+      micro: slotList().length ? microNow() : null, sampleRate: ctx.sampleRate, v: FpSchema.V, play: fpPlayNow() };
   }
   /* Freeze what is live: encode every generated stem (and its layers) as FLAC, hash the bytes, upload, then save the manifest. */
   async function fpSave({ name, mood, asNew, reprove }) {
@@ -1759,7 +1787,7 @@
     if (anyVoice() && !(opts && opts.carry)) throw new Error('Stop all instruments first: a fingerprint replaces every stem');
     fp.busy = true;
     try {
-      const m = await fpFetchJson(`/api/fingerprints/${id}`), r = m.recipe;
+      const m = await fpGet(id), r = m.recipe, warns = []; fp.unknown = FpSchema.unknownPlay(r.play); if (m._newer) warns.push('saved by a newer version of Resonance');
       if (fp.preP && fp.preId === id) { toast('fp', 'work', `Loading ${m.name}: the download is already under way…`); await fp.preP; }
       const prep = fp.pre && fp.pre.id === id ? fp.pre : await fpPrepare(m); /* the next song's audio may already be downloaded and decoded (see preloadNext) */
       fp.pre = null; fp.cache = prep.cache; const problems = prep.problems;
@@ -1793,18 +1821,18 @@
       }
       if (want2.length) { progressHook = (d, n) => toast('fp', 'work', `Loading ${m.name}: ${d}/${n}`); try { setBuffers(await loadAll(cfg.tempo, want2)); } finally { progressHook = null; } }
       /* 5. pads and effect boxes */
-      applyCeil(r.ceil); /* the mixer posture: the loudest the audience can make each instrument */
-      for (const [sid, p] of Object.entries(r.xy || {})) if (stems.has(sid)) { xyState[sid] = { x: p.x, y: p.y, v: p.v }; keptXY[sid] = { x: p.x, y: p.y, v: p.v }; applyXY(sid); send({ type: 'xy', stem: sid, x: p.x, y: p.y, v: p.v }); }
+      warns.push(...fpApplyPlay(r.play, (k) => k !== 'active')); /* pads, mixer ceilings, quantize, runs, fades, brightness, volume, ... (the table is in fp-schema.js) */
       if (r.micro) applyKitMicro(r.micro);
       stale = false; t0 = opts && opts.carry ? opts.t0 : ctx.currentTime + 0.1; lastBeat = -1; if (runStart !== null) runStart = null;
       buildStemRows(); applyFx(); reconcile(); renderRows(); kitBar(); updateRunInfo();
-      armNames(r.active); /* the instruments this fingerprint was saved with come on (armed) */
+      warns.push(...fpApplyPlay(r.play, (k) => k === 'active')); /* the instruments this fingerprint was saved with come on (armed) */
       /* 6. what we can say about it */
       const rebuilt = fp.misses;
       if (!rebuilt && !problems.length) fp.status = { kind: 'proven', text: `Proven: ${[...stems.values()].filter((s) => s.buffer && s.buffer.fromFp).length} stems from the saved audio, nothing rendered`, rebuilt: 0 };
       else fp.status = { kind: 'rebuilt', text: `${rebuilt} stem${rebuilt === 1 ? '' : 's'} rebuilt from the recipe` + (problems.length ? ` (${problems.map((p) => `${p.stem}: ${p.why}`).join('; ')})` : ''), rebuilt, problems };
       if (rebuilt) fpCompareRebuilt(m); /* in the background: does the rebuild match the proven audio? */
       toast('fp', rebuilt ? 'err' : 'ok', rebuilt ? `Loaded ${m.name}, but ${fp.status.text}. Listen before the show.` : `✓ ${m.name} is live (proven)`, rebuilt ? 15000 : undefined);
+      if (warns.length) { fp.status.text += ` · not applied: ${warns.join(', ')}`; toast('fpw', 'err', `${m.name}: some settings were not applied (${warns.join(', ')}). The rest loaded.`, 12000); }
       fpBar(); return fp.status;
     } finally { fp.busy = false; settingsReady = true; }
   }
@@ -1953,13 +1981,13 @@
   async function carryPlan(id, armed) {
     const none = (why) => { const s = new Set(); s.why = why; return s; };
     try {
-      const m = await fpFetchJson(`/api/fingerprints/${id}`), r = m.recipe, kd = await fpFetchJson('/api/kits');
+      const m = await fpGet(id), r = m.recipe, kd = await fpFetchJson('/api/kits');
       if (kd.base !== r.base) return none(`the next song uses another base pack (${r.base})`);
       const cur = (kd.current && kd.current.picks) || {}, want = r.picks || {}, mk = (x) => JSON.stringify(x || {});
       const samePicks = (cur.kit && cur.kit !== 'mix' ? cur.kit : null) === (want.kit || null) && (cur.melodic || null) === (want.melodic || null) && (cur.rhythmic || null) === (want.rhythmic || null) && mk(cur.mix) === mk(want.mix);
       if (!want.kit && !want.mix && !want.melodic && !want.rhythmic && samePicks && kd.current.composed) return none('the next song reloads the whole pack');
       const sameTime = r.tempo === cfg.tempo && r.beatsPerBar === cfg.beatsPerBar;
-      const on = new Set([...armed, ...(r.active || [])]), out = new Set(), sm = (m.audio && m.audio.stems) || {}, now = ctx.currentTime, why = [];
+      const on = new Set([...armed, ...((r.play && r.play.active) || [])]), out = new Set(), sm = (m.audio && m.audio.stems) || {}, now = ctx.currentTime, why = [];
       for (const [sid, st] of stems) {
         const v = st.voice; if (!v || v.start > now + 0.05 || st.def.oneShot) continue;
         const nm = st.def.name;
@@ -1981,7 +2009,7 @@
     if (!ctx || !nx || !nx.ok || fp.busy || fp.preBusy || (fp.pre && fp.pre.id === nx.id)) return;
     fp.preBusy = true; fp.pre = null; fp.preId = nx.id;
     fp.preP = (async () => {
-      try { const m = await fpFetchJson(`/api/fingerprints/${nx.id}`); const prep = await fpPrepare(m, true); fp.pre = { id: nx.id, ...prep }; renderTonight(); }
+      try { const m = await fpGet(nx.id); const prep = await fpPrepare(m, true); fp.pre = { id: nx.id, ...prep }; renderTonight(); }
       catch { /* the song then loads the normal way when it is clicked */ }
       finally { fp.preBusy = false; fp.preP = null; }
     })();
