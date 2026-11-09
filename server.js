@@ -645,7 +645,7 @@ function claimEngine(ws) {
 let guestSeq = 0;
 /* Who is who. A phone keeps a random id (pid) in its own storage; the first time the server sees it, it gets a name and a color for the evening and the table
    from the QR code it joined with (?table=N). A reconnect gives the same name, color and table back. */
-const NAMES = ['Mia','Leo','Jun','Ana','Sam','Priya','Tom','Eli','Rosa','Kai','Noa','Ravi','Lena','Omar','Yuki','Cleo','Hugo','Ines','Theo','Zara','Milo','Nina','Arlo','Dara','Finn','Gia','Ivo','Juno','Kira','Luca','Maya','Nico','Orla','Pia','Remy','Sana','Tara','Uma','Vik','Wren','Xena','Yara','Zane','Bea','Cal','Dev','Eve','Fay'];
+const NAMES = ['The Fool', 'The Mage', 'The Oracle', 'The Sovereign', 'The Elder', 'The Lovers', 'The Chariot', 'Strength', 'The Hermit', 'The Wheel', 'Justice', 'Balance', 'Temperance', 'The Tower', 'The Star', 'The Moon', 'The Sun', 'Judgement', 'The World', 'The Hanged One', 'Ace of Wands', 'Ace of Cups', 'Ace of Swords', 'Ace of Pentacles', 'Page of Wands', 'Page of Cups', 'Page of Swords', 'Page of Pentacles', 'Knight of Wands', 'Knight of Cups', 'Knight of Swords', 'Knight of Pentacles', 'Two of Wands', 'Two of Cups', 'Two of Swords', 'Two of Pentacles', 'Three of Wands', 'Three of Cups', 'Three of Swords', 'Three of Pentacles', 'Six of Wands', 'Six of Cups', 'Six of Swords', 'Six of Pentacles', 'Nine of Wands', 'Nine of Cups', 'Nine of Swords', 'Nine of Pentacles']; // tarot cards: no gender, one card per person
 const COLORS = ['#ff7ab8','#ffb347','#5fd39a','#b48cff','#7aa2ff','#ff9a7a','#7ad7ff','#d4e86a','#ff7a7a','#8affc1','#f0a6ff','#ffd166'];
 const MAX_TABLE = 20;
 const identities = new Map(); // pid -> { name, color, table }
