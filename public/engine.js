@@ -210,7 +210,9 @@
     window.closeMenu = () => set(false);
   })();
 
+  const ovr = new Set(); /* stems whose volume is held by the performer's fader: the audience cannot change it */
   function onXY(id, p) {
+    if (ovr.has(id) && xyState[id]) p = { ...p, v: xyState[id].v };
     xyState[id] = { x: p.x ?? ResonanceXY.XY_DEFAULT.x, y: p.y ?? ResonanceXY.XY_DEFAULT.y, v: p.v ?? ResonanceXY.XY_DEFAULT.v };
     applyXY(id);
     const mini = document.querySelector(`.stemrow[data-id="${id}"] .xy-mini`);
@@ -259,6 +261,43 @@
   $('#peopleBtn').addEventListener('click', openPeople); $('#pplClose').addEventListener('click', closePeople);
   $('#people').addEventListener('pointerdown', (e) => { if (e.target === $('#people')) closePeople(); });
   $('#pplRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-find]'); if (b) { send({ type: 'find', cid: b.dataset.find }); b.textContent = 'Sent'; setTimeout(() => { b.textContent = 'Find'; }, 1500); } });
+  /* Mixer: one fader per instrument (the stem's volume, the same value the phones' volume bar sets). Moving a fader takes the track from the audience (OVR); OVR off hands it back. */
+  let mixKey = '';
+  const MIXG = [['core', 'Core synth', '#9db8ff'], ['nature', 'Nature', '#5fd39a'], ['melodic', 'Melodic', '#e8a33d'], ['rhythmic', 'Rhythmic', '#e0655a']];
+  function buildMixer() {
+    const defs = (cfg && cfg.stems) || [], key = defs.map((d) => d.id).join(',');
+    if (key === mixKey) return; mixKey = key;
+    const strip = (id, name, o) => `<div class="ms" data-id="${id}" title="${String(name).replace(/"/g, '')}"><div class="mf"><input type="range" min="0" max="1" step="0.01" value="0.8" ${o.attr || ''}><div class="mm"><i></i></div></div><button class="ovr" type="button" ${o.noOvr ? 'disabled' : ''}>OVR</button><span>${String(name).replace(/[<>&]/g, '')}</span></div>`;
+    const grp = (name, col, strips) => `<div class="mg" style="--gc:${col}"><b>${name}</b><div class="mstrips">${strips}</div></div>`;
+    let html = MIXG.map(([g, n, c]) => { const l = defs.filter((d) => d.group === g); return l.length ? grp(n, c, l.map((d) => strip(d.id, d.name, {})).join('')) : ''; }).join('');
+    const gong = defs.filter((d) => d.group === 'gong' || d.oneShot);
+    html += grp('Master', '#c9d6ff', strip('live', 'Live', { noOvr: true }) + gong.map((d) => strip(d.id, d.name, {})).join('') + strip('bright', 'Bright', { noOvr: true }) + strip('master', 'Master', { noOvr: true }));
+    $('#mixGroups').innerHTML = html;
+  }
+  function mixerSync() {
+    if ($('#mixer').hidden) return; buildMixer();
+    const lvlMaster = (() => { if (!analyserMaster) return 0; const b = new Float32Array(analyserMaster.fftSize); analyserMaster.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return Math.min(1, Math.sqrt(s / b.length) * 4); })();
+    document.querySelectorAll('#mixGroups .ms').forEach((el) => {
+      const id = el.dataset.id, inp = el.querySelector('input'), mm = el.querySelector('.mm i'), ob = el.querySelector('.ovr'); let val = null, lvl = 0;
+      if (id === 'master') { val = Number($('#vol').value); lvl = lvlMaster; inp.max = '1.2'; }
+      else if (id === 'bright') val = Number($('#bright').value);
+      else if (id === 'live') { const g = $('#liveGain'); if (g) { val = Number(g.value); inp.max = '2'; } else inp.disabled = true; }
+      else { const st = stems.get(Number(id)); val = (xyState[id] || ResonanceXY.XY_DEFAULT).v; lvl = st ? st.level : 0; ob.classList.toggle('on', ovr.has(Number(id))); }
+      if (document.activeElement !== inp && val != null) inp.value = val;
+      mm.style.height = Math.round(Math.min(1, lvl) * 100) + '%'; mm.style.background = lvl > 0.8 ? '#e0655a' : '#5fd39a';
+    });
+  }
+  setInterval(mixerSync, 150);
+  $('#mixGroups').addEventListener('input', (e) => {
+    const el = e.target.closest('.ms'); if (!el) return; const id = el.dataset.id, v = Number(e.target.value);
+    if (id === 'master') { $('#vol').value = v; $('#vol').dispatchEvent(new Event('input')); }
+    else if (id === 'bright') { $('#bright').value = v; $('#bright').dispatchEvent(new Event('input')); }
+    else if (id === 'live') { const g = $('#liveGain'); if (g) { g.value = v; g.dispatchEvent(new Event('input')); } }
+    else { const n = Number(id), cur = xyState[n] || ResonanceXY.XY_DEFAULT; ovr.add(n); xyState[n] = { x: cur.x, y: cur.y, v }; keptXY[n] = { ...xyState[n] }; applyXY(n); send({ type: 'xy', stem: n, ...xyState[n] }); const m = document.querySelector(`.stemrow[data-id="${n}"] .xy-mini`); if (m) m.setXY(xyState[n]); el.querySelector('.ovr').classList.add('on'); }
+  });
+  $('#mixGroups').addEventListener('click', (e) => { const b = e.target.closest('.ovr'); if (!b) return; const n = Number(b.closest('.ms').dataset.id); if (ovr.has(n)) ovr.delete(n); else ovr.add(n); b.classList.toggle('on', ovr.has(n)); });
+  $('#mixerBtn').addEventListener('click', () => { const m = $('#mixer'); m.hidden = !m.hidden; mixerSync(); });
+  $('#mixClose').addEventListener('click', () => { $('#mixer').hidden = true; });
   function onState(s) {
     showHolders(s.locks);
     if (typeof s.gate === 'boolean') { gateOpen = s.gate; showGate(s.clients); }
