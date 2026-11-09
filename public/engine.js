@@ -362,7 +362,10 @@
   $('#mixerBtn').addEventListener('click', () => { const m = $('#mixer'); m.hidden = !m.hidden; mixerSync(); });
   $('#mixClose').addEventListener('click', () => { $('#mixer').hidden = true; });
   /* Tabs: Configure (set up the show), Perform (play it), People (the room). Perform stays underneath the others, so the audio and the picture never stop. */
-  $('#stopTop').addEventListener('click', () => $('#stopAll').click());
+  /* one big button: START SONG (green) when nothing is running, STOP ALL (red) when the song or any instrument is sounding */
+  const goStop = () => !!(songOn || precount || (typeof anyVoice === 'function' && anyVoice()));
+  $('#stopTop').addEventListener('click', () => { if (goStop()) $('#stopAll').click(); else $('#startSong').click(); });
+  setInterval(() => { const b = $('#stopTop'), run = goStop(), t = run ? 'STOP ALL' : 'START SONG'; if (b.textContent !== t) b.textContent = t; b.classList.toggle('go', !run); b.title = run ? 'Stops every instrument with a 1 second fade. Stays on air.' : 'Starts the song after a two-bar count-in; the instruments you switched on enter together on bar 1.'; }, 150);
   function showTab(t) {
     if (!['configure', 'perform', 'chords', 'people', 'licks'].includes(t)) t = 'perform';
     const lf = $('#licksFrame'); if (t === 'licks') { if (!lf.getAttribute('src')) lf.src = 'licks.html'; } else { try { lf.contentWindow.postMessage({ type: 'stop' }, location.origin); } catch { /* not loaded yet */ } } /* the Lick manager loads when first opened, and stops its sound when you leave */
