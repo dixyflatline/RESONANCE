@@ -360,6 +360,10 @@
   #pCoreC #stopTop { display:block; width:100%; height:48px; padding:0; font-size:15px; letter-spacing:.14em; }
   #topbar #pGong { display:flex; align-items:center; margin-right:4px; } #topbar #pGong .stemrow { display:flex; margin:0; } #topbar #pGong .stem { width:auto; min-height:0; height:34px; padding:0 16px; display:flex; align-items:center; background:#5a3d0e; border:2px solid #e8a33d; border-radius:8px; } #topbar #pGong .stem::before { content:'SOUND THE GONG'; font-size:12px; font-weight:800; letter-spacing:.1em; color:#ffd58a; }
   body:not([data-tab="perform"]) #pGong { display:none; }
+  /* the two Microcosm boxes side by side */
+  body { grid-template-columns:304px minmax(0,1fr) 490px; }
+  #pHead { grid-template-columns:minmax(250px,330px) minmax(0,1fr) 270px; } .pgrid { grid-template-columns:repeat(auto-fill,minmax(124px,1fr)); }
+  #fxSlots { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; } .fxslot { padding:12px 12px; min-width:0; } .fxslot .fxpreset { padding:2px 9px; font-size:11px; } .fxknobs label { grid-template-columns:54px 1fr 26px; gap:6px; font-size:11px; } .fxfed { padding:1px 7px; font-size:10px; } .fxslotname { font-size:14px; }
   #gate { z-index:6; background:rgba(11,14,28,.97); }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
