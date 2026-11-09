@@ -645,8 +645,8 @@ function claimEngine(ws) {
 let guestSeq = 0;
 /* Who is who. A phone keeps a random id (pid) in its own storage; the first time the server sees it, it gets a name and a color for the evening and the table
    from the QR code it joined with (?table=N). A reconnect gives the same name, color and table back. */
-const NAMES = ['The Fool', 'The Mage', 'The Oracle', 'The Sovereign', 'The Elder', 'The Lovers', 'The Chariot', 'Strength', 'The Hermit', 'The Wheel', 'Justice', 'Balance', 'Temperance', 'The Tower', 'The Star', 'The Moon', 'The Sun', 'Judgement', 'The World', 'The Hanged One']; const STARS = ['Vega', 'Lyra', 'Orion', 'Sirius', 'Altair', 'Draco', 'Polaris', 'Rigel', 'Cygnus', 'Antares', 'Aquila', 'Pegasus']; // audience names: the 20 tarot trumps (no gender), then each again on a star ("The Fool on Vega"), then Guests
-const nameFor = (k) => { if (k < NAMES.length) return NAMES[k]; const j = k - NAMES.length, st = STARS[Math.floor(j / NAMES.length)]; return st ? NAMES[j % NAMES.length] + ' on ' + st : 'Guest ' + (j - STARS.length * NAMES.length + 1); };
+const NAMES = ['The Fool', 'The Mage', 'The Oracle', 'The Sovereign', 'The Elder', 'The Lovers', 'The Chariot', 'Strength', 'The Hermit', 'The Wheel', 'Justice', 'Balance', 'Temperance', 'The Tower', 'The Star', 'The Moon', 'The Sun', 'Judgement', 'The World', 'The Hanged One']; const STARS = ['Vega', 'Lyra', 'Orion', 'Sirius', 'Altair', 'Draco', 'Polaris', 'Rigel', 'Cygnus', 'Antares', 'Aquila', 'Pegasus']; // audience names: a tarot trump (no gender) on a star, e.g. "The Fool on Vega"
+const nameFor = (k) => { const n = NAMES.length * STARS.length; if (k >= n) return 'Guest ' + (k - n + 1); const m = k % NAMES.length, r = Math.floor(k / NAMES.length); return NAMES[m] + ' on ' + STARS[(m + r) % STARS.length]; }; /* a trump on a star from the first person on: neighbours differ in both, 240 unique names, then Guests */
 const COLORS = ['#ff7ab8','#ffb347','#5fd39a','#b48cff','#7aa2ff','#ff9a7a','#7ad7ff','#d4e86a','#ff7a7a','#8affc1','#f0a6ff','#ffd166'];
 const MAX_TABLE = 20;
 const identities = new Map(); // pid -> { name, color, table }
