@@ -45,7 +45,7 @@
 <main id="grid"><div id="empty">Loading licks…</div></main>
 <footer>
   <span><b id="favN">0</b> favorites</span>
-  <button id="exportBtn" type="button">Export favorites to the Resonance licks repository</button>
+  <button id="exportBtn" type="button">Export favorites to licks.json (melodic template)</button>
   <button id="dlBtn" type="button">Download JSON</button>
   <span id="msg"></span>
 </footer>
@@ -173,7 +173,7 @@
   $('#favOnly').addEventListener('click', () => { $('#favOnly').classList.toggle('on'); render(); });
   $('#exportBtn').addEventListener('click', async () => {
     const b = $('#exportBtn'); b.disabled = true;
-    try { await api('/api/licks/favorites', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...favs] }) }); const r = await api('/api/licks/export', { method: 'POST' }); msg(`Exported ${r.count} favorite${r.count === 1 ? '' : 's'} to ${r.file}`); } catch (e) { msg('Could not export: ' + e.message, true); }
+    try { await api('/api/licks/favorites', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...favs] }) }); const r = await api('/api/licks/export', { method: 'POST' }); msg(`Exported ${r.count} favorite${r.count === 1 ? '' : 's'} to ${r.file}${r.kept && r.kept.length ? '; kept the old ' + r.kept.join(', ') + ' licks (a kind needs at least ' + r.minFavs + ' favorites to replace them)' : ''}${r.skipped ? '; ' + r.skipped + ' blues licks on IV or V left out' : ''}. Reload the engine page to use them.`); } catch (e) { msg('Could not export: ' + e.message, true); }
     b.disabled = false;
   });
   $('#dlBtn').addEventListener('click', () => {
