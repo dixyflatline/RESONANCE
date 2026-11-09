@@ -45,7 +45,7 @@
   .stemrow .xy-mini { position:relative; right:auto; bottom:auto; align-self:center; flex:none; }
   .stem { display:grid; grid-template-columns: 14px 1fr auto; grid-template-rows:auto auto; column-gap:10px; text-align:left; padding:8px 10px; }
   .stem .dot { grid-row:1/3; align-self:center; width:12px; height:12px; border-radius:50%; border:2px solid var(--c); }
-  .stem .name { font-weight:600; } .stem .role { grid-column:2; color:var(--muted); font-size:12px; }
+  .stem .holder { grid-column:3; grid-row:2; justify-self:end; font-size:11px; font-weight:600; padding:1px 7px; border-radius:9px; color:#0b0f1a; background:var(--h,#fff); } .stem .name { font-weight:600; } .stem .role { grid-column:2; color:var(--muted); font-size:12px; }
   .stem .st { grid-row:1/3; grid-column:3; align-self:center; font-size:12px; color:var(--muted); }
   .stem[data-state=playing] .dot { background:var(--c); box-shadow:0 0 10px var(--c); }
   .stem[data-state=playing] { border-color:var(--c); }

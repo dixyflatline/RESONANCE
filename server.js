@@ -452,6 +452,8 @@ function act(source, sender, kind, extra) {
 function send(ws, msg) { if (ws.readyState === 1) ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); }
 function broadcast(msg) { const s = JSON.stringify(msg); for (const ws of wss.clients) send(ws, s); }
 function broadcastState() { broadcast(snapshot()); }
+let lastLocksSig = ''; /* pad locks start with high-rate xy (no state push) and end by timeout: tell the engine page when who-holds-what changes */
+setInterval(() => { const sig = JSON.stringify([...padLocks].filter(([id]) => padHolder(id)).map(([id, L]) => [id, L.name])); if (sig !== lastLocksSig) { lastLocksSig = sig; broadcastState(); } }, 500).unref();
 
 // Make `next` the live pack for everyone: clients rebuild their grids, the engine fades out and loads it.
 function setActive(next, source) {

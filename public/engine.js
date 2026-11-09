@@ -232,7 +232,16 @@
   let gateOpen = null;
   function showGate(clients) { const b = $('#gatePill'); if (!b || gateOpen === null) return; b.hidden = false; b.classList.toggle('closed', !gateOpen); b.lastElementChild.textContent = gateOpen ? `Audience open · ${clients ?? 0}` : 'Audience closed'; }
   { const b = $('#gatePill'); if (b) b.addEventListener('click', () => { if (gateOpen === null) return; if (gateOpen && !confirm('Close the room? Every phone is sent back to the waiting page until you open it again.')) return; send({ type: 'gate', open: !gateOpen }); }); }
+  function showHolders(locks) { /* who is playing each pad right now (the server's pad locks): a coloured name on the instrument's row */
+    document.querySelectorAll('.stemrow[data-id]').forEach((row) => {
+      const L = locks && locks[row.dataset.id]; let tag = row.querySelector('.holder');
+      if (!L) { if (tag) tag.remove(); return; }
+      if (!tag) { tag = document.createElement('span'); tag.className = 'holder'; row.querySelector('.stem').appendChild(tag); }
+      tag.textContent = L.name; tag.style.setProperty('--h', L.color || '#fff');
+    });
+  }
   function onState(s) {
+    showHolders(s.locks);
     if (typeof s.gate === 'boolean') { gateOpen = s.gate; showGate(s.clients); }
     $('#clients').textContent = s.clients;
     if (s.xy) for (const [id, p] of Object.entries(s.xy)) {
