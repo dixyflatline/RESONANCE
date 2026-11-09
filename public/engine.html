@@ -346,6 +346,14 @@
   #mixer .ms input[type=range]::-moz-range-thumb { width:10px; height:24px; border-radius:6px; background:#dfe6ff; border:2px solid #7aa2ff; }
   #mixer .ms .mm { position:absolute; right:0; top:0; height:92px; }
   #mixer .ms { min-width:40px; }
+  /* the Perform page scrolls as a whole; the mixer floats along the bottom */
+  body { height:auto; min-height:100vh; grid-template-rows:48px auto auto; align-content:start; }
+  body:not([data-tab="perform"]) { height:100vh; overflow:hidden; }
+  body[data-tab="perform"] { padding-bottom:230px; }
+  #topbar { position:sticky; top:0; }
+  aside, #fxpanel, main { overflow:visible; min-height:0; } #pMid { height:auto; overflow:visible; }
+  #mixerRow { position:fixed; left:0; right:0; bottom:0; z-index:45; padding:0 16px 12px; pointer-events:none; } #mixerRow #mixer { pointer-events:auto; background:rgba(14,18,36,.95); backdrop-filter:blur(8px); box-shadow:0 -8px 28px #000a; }
+  body:not([data-tab="perform"]) #mixerRow { display:none; }
   #gate { z-index:6; background:rgba(11,14,28,.97); }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
