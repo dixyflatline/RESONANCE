@@ -569,15 +569,16 @@
   const keepLive = () => { try { localStorage.setItem(LS, JSON.stringify(L)); } catch { /* storage unavailable */ } };
   let liveMsg = '', liveErr = false, liveDevs = [];
   function liveNote(t, err) { liveMsg = t; liveErr = !!err; const n = $('#liveNote'); if (n) { n.textContent = t; n.classList.toggle('err', !!err); } }
+  let liveMuted = true; /* the live input button mutes and unmutes: the input stays open once it has been started */
   function liveRoute() {
     for (const k of ['a', 'b']) document.querySelectorAll(`.fxbtn.livefx[data-slot="${k}"]`).forEach((b) => b.classList.toggle('on', !!L[k]));
     const gv = $('#liveGv'); if (gv) gv.textContent = Math.round(L.gain * 100) + '%';
-    const b = $('#liveOn'); if (b) { b.dataset.state = live.on ? 'playing' : live.starting ? 'starting' : 'off'; b.querySelector('.st').textContent = live.on ? 'live' : live.starting ? 'starting' : ''; }
+    const b = $('#liveOn'); if (b) { b.dataset.state = live.on && !liveMuted ? 'playing' : live.starting ? 'starting' : 'off'; b.querySelector('.st').textContent = live.on ? (liveMuted ? 'muted' : 'live') : live.starting ? 'starting' : ''; const nm = b.querySelector('.name'); if (nm) nm.textContent = live.starting ? 'STARTING…' : live.on && !liveMuted ? 'MUTE' : 'UNMUTE'; b.title = live.on ? (liveMuted ? 'Unmute the live input' : 'Mute the live input (it stays open)') : 'Open the live input (microphone, 3.5 mm or interface) and unmute it. Choose the input in Configure, Sound Check A.'; }
     if (!live.on) return;
     const now = ctx.currentTime;
     for (const k of ['a', 'b']) live.sends[k].gain.setTargetAtTime(L[k] ? 1 : 0, now, 0.03);
     live.dry.gain.setTargetAtTime(L.dry ? 1 : 0, now, 0.03);
-    live.trim.gain.setTargetAtTime(L.gain, now, 0.03);
+    live.trim.gain.setTargetAtTime(liveMuted ? 0 : L.gain, now, 0.03);
     const off = ['a', 'b'].filter((k) => L[k] && slots[k] && !slots[k].micro.enabled).map((k) => k.toUpperCase());
     if (off.length) liveNote(`Effect box ${off.join(' and ')} is Off: turn it On (right panel) to hear the input.`);
     else if (!L.a && !L.b && !L.dry) liveNote('Nothing to listen to: send it to A or B, or tick "Hear the dry input".');
@@ -648,7 +649,8 @@
       fx.title = `Send the live input into Microcosm box ${d.tab} (${d.name}). Click again to remove it.`;
       fx.addEventListener('click', () => { L[d.key] = !L[d.key]; keepLive(); liveRoute(); }); fb.appendChild(fx);
     }
-    $('#liveOn').addEventListener('click', () => { if (live.on || live.starting) liveStop(); else liveStart(); });
+    $('#liveOn').addEventListener('click', () => { if (live.starting) return; if (!live.on) { liveMuted = false; liveStart(); } else { liveMuted = !liveMuted; liveRoute(); } });
+    liveRoute();
     $('#liveGear').addEventListener('click', () => { showTab('configure'); });
     $('#liveCh').value = L.ch; $('#liveGain').value = L.gain; $('#liveDry').checked = L.dry; $('#liveClean').checked = L.clean;
     $('#liveGain').addEventListener('input', (e) => { L.gain = Number(e.target.value); keepLive(); liveRoute(); });
