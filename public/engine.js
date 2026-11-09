@@ -973,20 +973,24 @@
     const p = $('#precount'); if (!p || !precount) return;
     const k = Math.floor((now - (precount.t0 - precount.n * precount.bl)) / precount.bl);
     if (now >= precount.t0) { precount = null; p.hidden = true; songBtn(); return; }
+    if (k < 0) { const lead = precount.t0 - precount.n * precount.bl - now; if (lead < 0.5) return; const s = Math.ceil(lead); if (precount.shown === -2 && precount.sec === s) return; precount.shown = -2; precount.sec = s; p.hidden = false; p.innerHTML = `<div class="pccue">READY<small>count-in starts in ${s} s</small></div>`; return; } /* waiting for the loop start: the count-in begins two bars before it */
     if (k >= 0 && k !== precount.shown) { precount.shown = k; p.hidden = false; p.innerHTML = `<span>${(k % (cfg.beatsPerBar || 4)) + 1}</span>`; }
   }
+  let carryUnit = 0; /* the loop length of tracks carried over from the last song (see playSong) */
   async function startSong() {
     if (!started || !ctx) { toast('song', 'err', 'Start the engine first.'); return; }
     if (songOn || precount) return;
     if (rendering || switching || freshening) { toast('song', 'err', 'Still rendering: try again in a moment.'); return; }
     if (stale) { await freshen(); }
     const bl = beatLen(), nIn = 2 * (cfg.beatsPerBar || 4) /* a two-bar count-in */; let tStart = ctx.currentTime + 0.2 + nIn * bl;
-    if (anyVoice() && tStart > t0) tStart = t0 + Math.ceil((tStart - t0) / barLen()) * barLen(); /* the core synth is already sounding: bar 1 lands on its bar grid, so it stays in time */
-    t0 = tStart; lastBeat = -1; runStart = null; runEnded = false; songOn = true; precount = { t0: tStart, bl, n: nIn, shown: -1 };
+    if (anyVoice() && tStart > t0) { const u = barLen(); tStart = t0 + Math.ceil((tStart - t0) / u) * u; } /* stems are already sounding (the core synth, or tracks carried over from the last song): bar 1 lands on their grid, so they stay in time. For carried tracks that is the next loop start: the count-in runs on until then. */
+    carryUnit = 0;
+    const nShow = Math.max(nIn, Math.round((tStart - ctx.currentTime - 0.2) / bl));
+    t0 = tStart; lastBeat = -1; runStart = null; runEnded = false; songOn = true; precount = { t0: tStart, bl, n: nIn, shown: -1 }; /* the 2-bar count-in always comes last: until it begins, the screen says Ready */
     const sched = {};
     for (const [id, st] of stems) if (st.buffer && desired.has(id) && !st.voice) { st.voice = startVoice(st, tStart); if (st.roll) sched[id] = 0; }
     if (Object.keys(sched).length) send({ type: 'sched', at: sched });
-    send({ type: 'newShow' }); songBtn(); toast('song', 'ok', `✓ Song starts after a 2-bar count-in (${Math.round(nIn * bl * 10) / 10} s)`);
+    send({ type: 'newShow' }); songBtn(); toast('song', 'ok', nShow > nIn ? `✓ Ready: the song starts at the next loop start (${Math.round((tStart - ctx.currentTime) * 10) / 10} s), after a 2-bar count-in` : `✓ Song starts after a 2-bar count-in (${Math.round((tStart - ctx.currentTime) * 10) / 10} s)`);
   }
 
   // ---------------- Clock loop: UI + reporting ----------------
@@ -1616,10 +1620,10 @@
       timeSel = r.timeSel || { meter: '4/4', feel: 1 }; $('#meter').value = timeSel.meter; $('#feel').value = String(timeSel.feel);
       tempoOverride = r.tempoOverride || null; cfg.beatsPerBar = r.beatsPerBar; cfg.tempo = r.tempo; $('#bpm').value = r.tempo; $('#tempo').textContent = `${r.tempo} BPM · ${meterText()}`;
   }
-  async function fpLoad(id) {
+  async function fpLoad(id, opts) { /* opts.carry: some stems are playing on into this song; keep them and the bar grid (opts.t0) they run on */
     if (fp.busy) throw new Error('A fingerprint is being saved or loaded');
     if (!started) throw new Error('Start the engine first');
-    if (anyVoice()) throw new Error('Stop all instruments first: a fingerprint replaces every stem');
+    if (anyVoice() && !(opts && opts.carry)) throw new Error('Stop all instruments first: a fingerprint replaces every stem');
     fp.busy = true;
     try {
       const m = await fpFetchJson(`/api/fingerprints/${id}`), r = m.recipe;
@@ -1658,7 +1662,7 @@
       /* 5. pads and effect boxes */
       for (const [sid, p] of Object.entries(r.xy || {})) if (stems.has(sid)) { xyState[sid] = { x: p.x, y: p.y, v: p.v }; keptXY[sid] = { x: p.x, y: p.y, v: p.v }; applyXY(sid); send({ type: 'xy', stem: sid, x: p.x, y: p.y, v: p.v }); }
       if (r.micro) applyKitMicro(r.micro);
-      stale = false; t0 = ctx.currentTime + 0.1; lastBeat = -1; if (runStart !== null) runStart = null;
+      stale = false; t0 = opts && opts.carry ? opts.t0 : ctx.currentTime + 0.1; lastBeat = -1; if (runStart !== null) runStart = null;
       buildStemRows(); applyFx(); reconcile(); renderRows(); kitBar(); updateRunInfo();
       armNames(r.active); /* the instruments this fingerprint was saved with come on (armed) */
       /* 6. what we can say about it */
@@ -1727,13 +1731,13 @@
   $('#bright').addEventListener('input', (e) => send({ type: 'param', name: 'brightness', value: Number(e.target.value) }));
   /* A song that is being replaced keeps sounding on a bus of its own (a "ghost") while the next one loads and counts in, and fades out across the count-in. */
   const ghosts = new Set();
-  function ghostAll() {
+  function ghostAll(carry) { /* carry: ids of stems that go on sounding into the next song; they are left alone */
     if (!ctx) return null;
     cancelFinale();
     const gb = ctx.createGain(); gb.gain.value = 1; gb.connect(master);
     const g = { gb, voices: [] }, now = ctx.currentTime;
-    for (const st of stems.values()) {
-      const v = st.voice; if (!v) continue;
+    for (const [id, st] of stems) {
+      const v = st.voice; if (!v || (carry && carry.has(id))) continue;
       if (v.start > now + 0.05) { try { stopVoice(v, now + LEAD, st, 0.05); } catch {} st.voice = null; continue; } /* not audible yet: cancelled */
       try { /* the voice leaves its stem's chain for a copy of it (pack gain, pad volume, cutoff), so the stems can be rebuilt under it */
         const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = st.filter.Q.value; f.frequency.value = st.filter.frequency.value;
@@ -1780,27 +1784,63 @@
     try { const d = await fpFetchJson(`/api/setlists/${name}`); tonight.name = d.name; tonight.items = d.items; } catch (e) { tonight.items = []; toast('tonight', 'err', `Set list: ${e.message}`); }
     renderTonight(); preloadFirst();
   }
+  function loadingCue() { const p = $('#precount'); if (p) { p.hidden = false; p.innerHTML = '<div class="pccue">LOADING<small>next song</small></div>'; } } /* the screen answers the click at once */
   async function playSong(i) {
     const it = tonight.items[i]; if (!it || !it.ok || tonight.busy) return;
     if (!started) { toast('tonight', 'err', 'Press ON AIR first.'); return; }
-    tonight.busy = true; tonight.loading = it.id; renderTonight();
+    tonight.busy = true; tonight.loading = it.id; renderTonight(); loadingCue();
     try {
       const armed = activeNames(); /* what the performer switched on (the core synth, say) is kept for the next song */
       let ghost = null;
+      let carry = new Set(), carryT0 = 0;
       if (songOn || precount || anyVoice()) { /* the song in the room keeps playing while the next one loads, then fades out across the count-in and is cut over at the new bar 1 */
-        ghost = ghostAll(); send({ type: 'stopAll' }); desired = new Set(); songIdle();
+        carry = await carryPlan(it.id, armed); carryT0 = t0; /* tracks both songs share carry on, without a fade */
+        { const names = [...carry].map((c) => stems.get(c) && stems.get(c).def.name).filter(Boolean); toast('carry', carry.size ? 'ok' : 'work', carry.size ? `Carrying over, no fade: ${names.join(', ')}` : `Nothing carries over: ${carry.why || ''}`, 12000); }
+        ghost = ghostAll(carry);
+        if (carry.size) { for (const id of [...desired]) if (!carry.has(id)) send({ type: 'set', stem: id, on: false }); desired = new Set(carry); }
+        else { send({ type: 'stopAll' }); desired = new Set(); }
+        songIdle();
       }
       tonight.current = null;
+      loadingCue(); /* the screen answers the click at once; the count-in can only begin when the song is loaded */
       try {
         if (tonight.ready === it.id) { tonight.ready = null; } /* it was loaded when the engine went on air: nothing to load */
-        else { tonight.ready = null; await fpLoad(it.id); }
+        else { tonight.ready = null; await fpLoad(it.id, carry.size ? { carry: true, t0: carryT0 } : undefined); }
+        carryUnit = 0; for (const cid of carry) { const cs = stems.get(cid); if (cs && !cs.def.file && cs.buffer) carryUnit = Math.max(carryUnit, loopLen(cs)); }
         armNames(armed);
         await startSong();
       } catch (err) { if (ghost) ghostFadeTo(ghost, ctx.currentTime + 3); ghost = null; throw err; }
       if (ghost) ghostFadeTo(ghost, precount ? precount.t0 : ctx.currentTime + 3);
       tonight.current = it.id; preloadNext();
     } catch (e) { toast('tonight', 'err', `${it.name}: ${e.message}`, 9000); }
-    finally { tonight.busy = false; tonight.loading = null; renderTonight(); }
+    finally { tonight.busy = false; tonight.loading = null; renderTonight(); if (!precount) { const p = $('#precount'); if (p) p.hidden = true; } }
+  }
+  /* Which of the playing stems go on sounding into the next song. A stem carries over when the next song wants it on, it is in a group a kit change does not
+     touch (or the kit is the same), and its audio is the very same (same render key; for recorded loops, same tempo): then it just keeps playing, in phase. */
+  async function carryPlan(id, armed) {
+    const none = (why) => { const s = new Set(); s.why = why; return s; };
+    try {
+      const m = await fpFetchJson(`/api/fingerprints/${id}`), r = m.recipe, kd = await fpFetchJson('/api/kits');
+      if (kd.base !== r.base) return none(`the next song uses another base pack (${r.base})`);
+      const cur = (kd.current && kd.current.picks) || {}, want = r.picks || {}, mk = (x) => JSON.stringify(x || {});
+      const samePicks = (cur.kit && cur.kit !== 'mix' ? cur.kit : null) === (want.kit || null) && (cur.melodic || null) === (want.melodic || null) && (cur.rhythmic || null) === (want.rhythmic || null) && mk(cur.mix) === mk(want.mix);
+      if (!want.kit && !want.mix && !want.melodic && !want.rhythmic && samePicks && kd.current.composed) return none('the next song reloads the whole pack');
+      const sameTime = r.tempo === cfg.tempo && r.beatsPerBar === cfg.beatsPerBar;
+      const on = new Set([...armed, ...(r.active || [])]), out = new Set(), sm = (m.audio && m.audio.stems) || {}, now = ctx.currentTime, why = [];
+      for (const [sid, st] of stems) {
+        const v = st.voice; if (!v || v.start > now + 0.05 || st.def.oneShot) continue;
+        const nm = st.def.name;
+        if (!on.has(nm)) { why.push(`${nm}: not on in the next song`); continue; }
+        const grp = st.def.group;
+        if (!(grp === 'core' || grp === 'nature' || samePicks)) { why.push(`${nm}: the next song has other ${grp} sounds`); continue; }
+        if (st.def.file) { if (sameTime) out.add(sid); else why.push(`${nm}: the tempo changes`); continue; }
+        const e = sm[sid];
+        if (e && e.name === nm && st.buffer && st.buffer.rkey && st.buffer.rkey === e.renderKey) out.add(sid);
+        else why.push(`${nm}: different audio (key, tempo or sound)`);
+      }
+      out.why = why.join('; ') || 'nothing is playing';
+      return out;
+    } catch (err) { return none(`could not check (${err.message})`); }
   }
   /* Preload: a song's audio is downloaded, checked and decoded in the background before it is clicked, so its start is quicker. One song ahead (it takes memory):
      the first song of the set list as soon as the engine is ON AIR, and after any song starts, the one after it. */
