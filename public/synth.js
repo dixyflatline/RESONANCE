@@ -1706,6 +1706,22 @@
   const SHARP_TONICS = { minor: [4, 11, 6, 1, 8], major: [7, 2, 9, 4, 11, 6] };
   // `transpose` = semitones added for the display only (B♭ instruments such as trumpet and clarinet read +2). Audio is not affected.
   const SUFFIX_SHARP = { minor: SHARP_TONICS.minor, major: SHARP_TONICS.major };
+  /* The song's chords, built in: the same chart shape a MusicXML file gives, so every instrument (core synths too) follows ONE progression.
+     key = 'ambient' (i VI III VII, two bars each) or a genre progression of PROG_LIB. */
+  const AMBIENT_CHART = [[0, 'm9', 'i', [0, 3, 7, 10, 14]], [-4, 'maj7\u266f11', 'VI', [0, 4, 7, 11, 18]], [3, 'maj9', 'III', [0, 4, 7, 11, 14]], [-2, '6/9', 'VII', [0, 4, 7, 9, 14]]];
+  const builtinCache = {};
+  function builtinChart(key) {
+    key = key === 'ambient' || PROG_LIB[key] ? key : 'ambient';
+    if (builtinCache[key]) return builtinCache[key];
+    let list, bars;
+    if (key === 'ambient') { list = AMBIENT_CHART.map(([rel, q, roman, ints]) => ({ rel, q, roman, ints })); bars = 8; }
+    else { list = PROG_LIB[key].labels.map(([o, q, roman]) => ({ rel: o > 6 ? o - 12 : o, q, roman, ints: QUALITIES[q] })); bars = Math.max(8, list.length); }
+    const n = Math.min(list.length, bars), base = Math.floor(bars / n), extra = bars - base * n, chords = []; let t = 0;
+    for (let i = 0; i < n; i++) { const len = key === 'ambient' ? 2 : base + (i < extra ? 1 : 0); chords.push({ ...list[i], start: t, len }); t += len; }
+    return (builtinCache[key] = { id: 'builtin:' + key, builtin: true, title: key === 'ambient' ? 'Ambient (i VI III VII)' : PROG_LIB[key].name, bars, mode: 'minor', tonicPc: 2, chords });
+  }
+  const PROG_LIST = [['ambient', 'Ambient (i VI III VII)'], ...Object.entries(PROG_LIB).map(([k, v]) => [k, v.name])];
+
   function chordTimeline({ synth, progression, bars, key, mode, transpose = 0, custom = null }) {
     if (custom) { // a chord chart from MusicXML: names are the file's own qualities on the current key (+ transpose for B♭ instruments)
       const tonic = ((KEY_ROOTS[key] ?? 50) + transpose) % 12, names = transpose && SUFFIX_SHARP[custom.mode === 'major' ? 'major' : 'minor'].includes(tonic) ? SHARP_NAMES : NOTE_NAMES;
@@ -1849,7 +1865,7 @@
     const ctx = new OfflineAudioContext(2, Math.ceil((dur + 1) * sr), sr), dest = ctx.createGain(); dest.connect(ctx.destination);
     playEvents(ctx, dest, { L: dur + 1 }, voice, [{ t: 0, d: dur, n: midi, gain, sus: true }]); return ctx.startRendering();
   }
-  window.ResonanceSynth = { renderNote, hasTiers, lastLongPlan: () => lastLongPlan, renderStem, toWav, chordTimeline, buildPlan, buildCustomPlan, slowHarmony, KEY_ROOTS, KEYS: ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] };
+  window.ResonanceSynth = { builtinChart, PROG_LIST, renderNote, hasTiers, lastLongPlan: () => lastLongPlan, renderStem, toWav, chordTimeline, buildPlan, buildCustomPlan, slowHarmony, KEY_ROOTS, KEYS: ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] };
   /* Jazz licks for the 'licks' melody style (built by tools/weimar-licks.py); if the file is missing the style falls back to the generator. */
   try { fetch('/licks.json').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.licks) window.ResonanceSynth.licks = d.licks; }).catch(() => {}); } catch { /* no fetch */ }
   try { fetch('/blues-licks.json').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.licks) window.ResonanceSynth.blues = d.licks; }).catch(() => {}); } catch { /* no fetch */ }

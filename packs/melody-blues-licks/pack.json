@@ -20,7 +20,6 @@
       "bars": 12,
       "gain": 0.7,
       "color": "#8b6cf0",
-      "progression": "blues",
       "group": "melodic"
     },
     {
@@ -31,7 +30,6 @@
       "bars": 12,
       "gain": 0.75,
       "color": "#2fb5a3",
-      "progression": "blues",
       "group": "melodic"
     },
     {
@@ -42,7 +40,6 @@
       "bars": 12,
       "gain": 0.6,
       "color": "#e8a33d",
-      "progression": "blues",
       "group": "melodic"
     },
     {
@@ -54,8 +51,7 @@
       "gain": 0.55,
       "color": "#d6c24a",
       "voice": "bell",
-      "style": "bright",
-      "progression": "blues"
+      "style": "bright"
     },
     {
       "name": "Melody A",
@@ -65,7 +61,6 @@
       "bars": 12,
       "gain": 0.8,
       "color": "#e0655a",
-      "progression": "blues",
       "style": "blues",
       "group": "melodic"
     },
@@ -77,7 +72,6 @@
       "bars": 12,
       "gain": 0.8,
       "color": "#e58fb0",
-      "progression": "blues",
       "style": "blues",
       "group": "melodic"
     }

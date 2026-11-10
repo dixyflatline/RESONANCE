@@ -20,8 +20,7 @@
       "slot": "chords",
       "bars": 8,
       "gain": 0.7,
-      "color": "#8b6cf0",
-      "progression": "gospel"
+      "color": "#8b6cf0"
     },
     {
       "name": "Bass",
@@ -30,8 +29,7 @@
       "slot": "bass",
       "bars": 8,
       "gain": 0.75,
-      "color": "#2fb5a3",
-      "progression": "gospel"
+      "color": "#2fb5a3"
     },
     {
       "name": "Arp",
@@ -41,7 +39,6 @@
       "bars": 8,
       "gain": 0.6,
       "color": "#e8a33d",
-      "progression": "gospel",
       "style": "rolling"
     },
     {
@@ -53,8 +50,7 @@
       "gain": 0.55,
       "color": "#d6c24a",
       "voice": "bell",
-      "style": "bright",
-      "progression": "gospel"
+      "style": "bright"
     },
     {
       "name": "Melody A",
@@ -64,7 +60,6 @@
       "bars": 8,
       "gain": 0.8,
       "color": "#e0655a",
-      "progression": "gospel",
       "style": "flowing"
     },
     {
@@ -75,7 +70,6 @@
       "bars": 8,
       "gain": 0.8,
       "color": "#e58fb0",
-      "progression": "gospel",
       "style": "lyrical"
     }
   ],

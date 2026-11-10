@@ -18,7 +18,6 @@
       "role": "slow, singing lead",
       "synth": "melody",
       "style": "lyrical",
-      "progression": "ambient",
       "bars": 8,
       "gain": 0.8,
       "color": "#e0655a",
@@ -29,7 +28,6 @@
       "role": "running eighth notes",
       "synth": "melody",
       "style": "flowing",
-      "progression": "ambient",
       "bars": 8,
       "gain": 0.8,
       "color": "#e58fb0",
@@ -40,7 +38,6 @@
       "role": "wide jumps",
       "synth": "melody",
       "style": "leaping",
-      "progression": "ambient",
       "bars": 8,
       "gain": 0.8,
       "color": "#d6c24a"
@@ -50,7 +47,6 @@
       "role": "high, glassy",
       "synth": "melody",
       "style": "bright",
-      "progression": "ambient",
       "bars": 8,
       "gain": 0.8,
       "color": "#9fd3c7"
@@ -59,7 +55,6 @@
       "name": "Melody arp",
       "role": "arpeggio",
       "synth": "marp",
-      "progression": "ambient",
       "bars": 8,
       "gain": 0.6,
       "color": "#e8a33d",
@@ -74,8 +69,7 @@
       "gain": 0.55,
       "color": "#d6c24a",
       "voice": "bell",
-      "style": "bright",
-      "progression": "ambient"
+      "style": "bright"
     }
   ],
   "sets": [

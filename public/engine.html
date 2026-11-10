@@ -511,7 +511,9 @@
 <div class="cfgpage" data-page="explore"><div class="phase"><b>Explore</b><span>Choose the song and its sound, then save it</span></div><div class="cfgcols"><div class="cfgcol"><div class="box"><div class="bt">Step I · Song</div>
         <div id="songNote" class="bn">Choose a MusicXML file, or use the built-in progression. A file fills Key, Meter and Tempo; you can still change them. The progression runs endlessly; the gong ends the show.</div>
   <div id="xmlBox">
-    <span class="label">Chord chart (MusicXML)</span>
+    <span class="label">Song progression (every instrument follows it)</span>
+    <select id="songProg" aria-label="Song progression"></select>
+    <span class="label" style="margin-top:8px">Or a chord chart (MusicXML)</span>
     <div class="grid2"><button id="xmlPick" type="button" title="Pick a .musicxml, .xml or .mxl file with chord symbols from this computer or a synced drive folder">Choose file…</button><button id="xmlReset" type="button" title="Go back to the built-in progression">Built-in progression</button></div>
     <input id="xmlFile" type="file" accept=".musicxml,.xml,.mxl" hidden>
     <div class="grid2">

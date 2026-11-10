@@ -31,6 +31,8 @@
   const varSeed = new Map(); // stem id -> its own seed after a per-instrument "New variation" (the global seed rules the rest)
   let lush = { voices: true, verb: true }; /* Lush voices / Lush reverb switches (see synth.js); saved per browser */
   try { const sv = JSON.parse(localStorage.getItem('resonance.lush') || 'null'); if (sv) lush = { voices: sv.voices !== false, verb: sv.verb !== false }; } catch {}
+  let songProg = 'ambient'; /* the built-in song progression (every instrument follows it; a loaded chart replaces it) */
+  const songChart = () => custom || ResonanceSynth.builtinChart(songProg);
   let custom = null; /* a chord chart loaded from MusicXML (see the Chord chart picker): replaces the built-in progression in every generated stem */
   let packTempo = null; // the pack's own BPM: recorded one-shots (the gong) are cut to it and keep their length in seconds whatever BPM is chosen
   let timeSel = { meter: '4/4', feel: 1 }; /* the Time setting: meter (4/4, 3/4, 6/8) and feel (half time 0.5, normal 1, double time 2); applied to every generated stem */
@@ -124,7 +126,7 @@
   document.addEventListener('click', (ev) => { const a = ev.target.closest && ev.target.closest('#urls a'); if (a) { ev.preventDefault(); drawQR(a.getAttribute('href')); } });
 
   /* ---- BPM / runs / play-time estimate ---- */
-  const cycleBars = () => { const g = cfg ? cfg.stems.filter((s) => !s.file).map((s) => (custom ? custom.bars : s.bars || 8)) : []; return g.length ? Math.max(...g) : 8; }; /* the chord cycle = longest generated stem */
+  const cycleBars = () => { const g = cfg ? cfg.stems.filter((s) => !s.file).map((s) => (songChart().bars)) : []; return g.length ? Math.max(...g) : 8; }; /* the chord cycle = longest generated stem */
   const cycleSec = () => cycleBars() * cfg.beatsPerBar * 60 / cfg.tempo;
   const fmt = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   function updateRunInfo() {
@@ -897,7 +899,7 @@
           buf = await ResonanceSynth.renderStem({
             voice: def.voice, voiceSample, tpl: def.tpl, rules: def.rules, follow: !!def.follow, with: { bass: cfg.stems.some((x) => x.synth === 'mbass'), sub: cfg.stems.some((x) => x.synth === 'sub') }, samples, pattern: def.synth === 'beats' ? { voices: def.voices, tiers: def.tiers, steps: def.steps } : undefined,
             synth: def.synth, id: def.id, sampleRate: ctx.sampleRate, tempo,
-            beatsPerBar: cfg.beatsPerBar, bars: def.bars || 8, key, mode: cfg.mode, progression: def.progression, style: def.style, seed: varSeed.has(def.id) ? varSeed.get(def.id) : seed, planSeed: seed, custom, lush, tiers: !!def.complexity,
+            beatsPerBar: cfg.beatsPerBar, bars: def.bars || 8, key, mode: cfg.mode, style: def.style, seed: varSeed.has(def.id) ? varSeed.get(def.id) : seed, planSeed: seed, custom: songChart(), lush, tiers: !!def.complexity,
           });
           }
           if (buf && rk) buf.rkey = rk;
@@ -1478,6 +1480,8 @@
   });
   for (const id of ['#xmlRead', '#xmlGrain']) $(id).addEventListener('change', () => { if (xmlBuf && custom) applyChart(xmlBuf, xmlName); });
   /* the button of the source in use is lit: "Built-in progression" while the built-in one is in use (also before the engine starts, where it suggests loading a file), "Choose file…" while a chart is loaded */
+  { const sel = $('#songProg'); if (sel) { sel.innerHTML = ResonanceSynth.PROG_LIST.map(([k, nm]) => `<option value="${k}">${nm.replace(/&/g, '&amp;')}</option>`).join('');
+    sel.addEventListener('change', async () => { const prev = songProg; songProg = sel.value; if (custom) { toast('xml', 'ok', 'A chord chart is loaded: it decides the chords. “Built-in progression” switches back to this list.'); return; } if (started && !(await regenerate(cfg.tempo, 'Song progression', false))) { songProg = prev; sel.value = prev; return; } showSong(); }); } }
   const syncChartButtons = () => { $('#xmlReset').classList.toggle('lit', !custom); $('#xmlPick').classList.toggle('lit', !!custom); };
   setInterval(syncChartButtons, 300); syncChartButtons();
   $('#xmlReset').addEventListener('click', async () => {
@@ -1491,10 +1495,10 @@
     const panel = $('#chordPanel');
     const ref = cfg && cfg.stems.find((s) => s.synth);
     if (!ref) { panel.hidden = true; return; } // audio-file pack: no chord data
-    const k = `${curPackId}|${key}|${cfg.mode}|${chordTrans}|${custom ? custom.id : ''}`;
+    const k = `${curPackId}|${key}|${cfg.mode}|${chordTrans}|${songChart().id}`;
     if (k !== chordKey) {
       chordKey = k; chordShown = ''; chordBar = -1;
-      chordTL = ResonanceSynth.chordTimeline({ synth: ref.synth, progression: ref.progression, bars: ref.bars || 8, key, mode: cfg.mode, transpose: chordTrans, custom });
+      chordTL = ResonanceSynth.chordTimeline({ synth: ref.synth, bars: ref.bars || 8, key, mode: cfg.mode, transpose: chordTrans, custom: songChart() });
     }
     panel.hidden = false;
     const L = chordTL.bars, barF = ((pos / barLen()) % L + L) % L, bar = Math.floor(barF);
@@ -1839,7 +1843,7 @@
     return [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('');
   }
   function renderInputs(def, tempo) {
-    return { v: RENDER_VER, def, tempo, bpb: cfg.beatsPerBar, mode: cfg.mode, key, seed: varSeed.has(def.id) ? varSeed.get(def.id) : seed, planSeed: seed, custom: custom || null, lush,
+    return { v: RENDER_VER, def, tempo, bpb: cfg.beatsPerBar, mode: cfg.mode, key, seed: varSeed.has(def.id) ? varSeed.get(def.id) : seed, planSeed: seed, custom: songChart(), lush,
       with: def.synth === 'sub' || def.synth === 'mbass' ? { bass: cfg.stems.some((x) => x.synth === 'mbass'), sub: cfg.stems.some((x) => x.synth === 'sub') } : null, /* (only the low stems care which of them are present) */ sr: ctx.sampleRate, bars: def.bars || 8 };
   }
   const rkParts = new Map(); /* render key -> a short hash of each input, so a changed key can say which input changed */
