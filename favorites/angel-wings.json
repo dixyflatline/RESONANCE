@@ -9,7 +9,6 @@
     "melodyB": "lib-strings-violin-sus:chords"
   },
   "melodic": "melody-blues-licks",
-  "rhythmic": "rhythm-syncopated",
   "micro": {
     "a": {
       "preset": "pattern",
