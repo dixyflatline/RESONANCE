@@ -468,11 +468,11 @@
     for (const x of slotList()) {
       const el = x.el; if (!el) continue;
       const box = el.querySelector('.fxChips');
-      box.innerHTML = cfg.stems.filter((d) => !d.finale).map((d) => `<button type="button" class="fxfed" data-id="${d.id}" aria-pressed="${x.set.has(d.id)}" style="--c:${d.color || '#7fb3ff'}">${d.name}</button>`).join('');
+      box.innerHTML = cfg.stems.filter((d) => !d.finale && !['nature', 'core'].includes(d.group)).map((d) => `<button type="button" class="fxfed" data-id="${d.id}" aria-pressed="${x.set.has(d.id)}" style="--c:${d.color || '#7fb3ff'}">${d.name}</button>`).join('');
       box.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => toggleFxSource(x, Number(b.dataset.id))));
       const sel = el.querySelector('.fxSource'); sel.innerHTML = '';
       sel.add(new Option('Add an instrument…', ''));
-      for (const d of cfg.stems) if (!d.finale && !x.set.has(d.id)) sel.add(new Option(d.name, String(d.id)));
+      for (const d of cfg.stems) if (!d.finale && !['nature', 'core'].includes(d.group) && !x.set.has(d.id)) sel.add(new Option(d.name, String(d.id)));
       sel.value = '';
       el.querySelector('.fxClear').disabled = x.set.size === 0;
       const md = el.querySelector('.fxMuteDry'); md.disabled = x.set.size === 0; if (x.set.size === 0) { md.checked = false; x.muteDry = false; }
@@ -481,7 +481,7 @@
   }
   function fillFxSources() { /* (called when the stem list is built, and after a pack switch: the same instruments by name, when the new pack has them) */
     for (const x of slotList()) {
-      x.set = new Set(cfg.stems.filter((d) => x.names.includes(d.name) && !d.finale).map((d) => d.id));
+      x.set = new Set(cfg.stems.filter((d) => x.names.includes(d.name) && !d.finale && !['nature', 'core'].includes(d.group)).map((d) => d.id)); /* nature sounds and the core synth never go into the effect boxes */
       x.names = [...x.set].map((id) => cfg.stems.find((d) => d.id === id).name);
     }
     renderFx(); applyFx();
@@ -1262,7 +1262,7 @@
       mini.addEventListener('click', () => sheet.open(def, xyState[id] || ResonanceXY.XY_DEFAULT, desired.has(id)));
       if (def.group === 'melodic' || def.group === 'rhythmic') { const cv = document.createElement('canvas'); cv.className = 'xy-roll-mini'; mini._rollcv = cv; } /* the card's window: the piano roll, with the pad's dot on top */
       row.appendChild(mini);
-      if (!def.finale) { /* A / B: send this instrument into effect box A (arps, plucks) and/or B (long tones); click again to take it out */
+      if (!def.finale && !['nature', 'core'].includes(def.group)) { /* A / B: send this instrument into effect box A (arps, plucks) and/or B (long tones); click again to take it out */
         const wrap = document.createElement('span'); wrap.className = 'fxbtns';
         for (const d of SLOTS) {
           const fx = document.createElement('button'); fx.type = 'button'; fx.className = 'fxbtn'; fx.dataset.id = id; fx.dataset.slot = d.key; fx.textContent = d.tab;
