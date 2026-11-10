@@ -372,8 +372,13 @@ function handle(req, res) {
     res.writeHead(405); return res.end('Method not allowed');
   }
   if (p === '/api/setlists' || p.startsWith('/api/setlists/')) { // set lists: a text file (setlists/<name>.txt) of fingerprint ids, one per line, in playing order. Operator only.
-    if (!admin || (req.method !== 'GET' && req.method !== 'PUT') || (req.method === 'PUT' && !sameOrigin(req))) { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
+    if (!admin || (req.method !== 'GET' && req.method !== 'PUT' && req.method !== 'DELETE') || (req.method !== 'GET' && !sameOrigin(req))) { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
     const dir = path.join(ROOT, 'setlists'), name = p.split('/')[3];
+    if (req.method === 'DELETE') { /* delete a set list: the file is renamed to <name>.txt.deleted so it can be recovered by hand */
+      if (!name || !/^[a-z0-9-]{1,48}$/.test(name)) { res.writeHead(400); return res.end('bad name'); }
+      try { fs.renameSync(path.join(dir, name + '.txt'), path.join(dir, name + '.txt.deleted')); } catch (e) { res.writeHead(e.code === 'ENOENT' ? 404 : 500); return res.end(e.code === 'ENOENT' ? 'Not found' : String(e.message)); }
+      log(`set list deleted: ${name}`); return json(res, { ok: true, name });
+    }
     if (req.method === 'PUT') { /* save a set list: {ids: [fingerprint ids in playing order]} */
       if (!name || !/^[a-z0-9-]{1,48}$/.test(name)) { res.writeHead(400); return res.end('bad name'); }
       let body = ''; req.on('data', (c) => { body += c; if (body.length > 2e4) req.destroy(); });

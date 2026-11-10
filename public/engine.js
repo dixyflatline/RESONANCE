@@ -401,6 +401,17 @@
   $('#slEdSel').addEventListener('change', (e) => slEdOpen(e.target.value));
   $('#slEdAddBtn').addEventListener('click', () => { const id = $('#slEdAdd').value, f = slEd.fps.find((x) => x.id === id); if (f) { slEd.items.push({ id: f.id, name: f.name || f.id, ok: true }); slEdRender(); } });
   $('#slEdNew').addEventListener('click', () => { const n = (prompt('Name for the new set list (letters, digits and dashes):') || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48); if (!n) return; slEd.name = n; slEd.items = []; const sel = $('#slEdSel'); if (![...sel.options].some((o) => o.value === n)) sel.insertAdjacentHTML('beforeend', `<option value="${n}">${n} (new)</option>`); sel.value = n; slEdRender(); });
+  $('#slEdDel').addEventListener('click', async () => {
+    const n = slEd.name; if (!n) return;
+    if (!confirm(`Delete set list "${n}"? The songs (fingerprints) are kept.`)) return;
+    try { await fpFetchJson(`/api/setlists/${n}`, { method: 'DELETE' }); } catch (e) { if (!/not found|404/i.test(e.message)) { toast('tonight', 'err', `Could not delete: ${e.message}. Restart the server if it is an old one.`, 8000); return; } }
+    slEd.name = ''; slEd.items = []; const wasTonight = tonight.name === n; if (wasTonight) tonight.name = '';
+    await slEdLoadList();
+    const d = await fpFetchJson('/api/setlists').catch(() => ({ setlists: [] })), s2 = $('#slSel');
+    if (s2) { s2.innerHTML = d.setlists.length ? d.setlists.map((x) => `<option>${esc(x)}</option>`).join('') : '<option value="">(no set lists)</option>'; }
+    if (wasTonight) { if (d.setlists.length) { await loadSetlist(d.setlists[0]); if (s2) s2.value = d.setlists[0]; } else { tonight.name = ''; tonight.items = []; renderTonight(); } }
+    toast('tonight', 'ok', `Set list "${n}" deleted.`, 4000);
+  });
   $('#slEdSave').addEventListener('click', async () => {
     if (!slEd.name) { toast('tonight', 'err', 'Pick or create a set list first.'); return; }
     try { await fpFetchJson(`/api/setlists/${slEd.name}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: slEd.items.map((x) => x.id) }) }); toast('tonight', 'ok', `Set list "${slEd.name}" saved (${slEd.items.length} songs).`, 4000); if (tonight.name === slEd.name || !tonight.items.length) { await loadSetlist(slEd.name); const s2 = $('#slSel'); if (s2 && ![...s2.options].some((o) => o.value === slEd.name)) s2.insertAdjacentHTML('beforeend', `<option value="${slEd.name}">${slEd.name}</option>`); if (s2) s2.value = slEd.name; } }
