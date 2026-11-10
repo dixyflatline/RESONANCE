@@ -1253,6 +1253,31 @@
   }
 
   // ---------------- UI ----------------
+  /* Perform shows the same eleven boxes as Step II (the kit's slots), in that order. A slot with no instrument behind it is a greyed box; stems that are not a kit slot (core, nature, climax…) are hidden. */
+  const KIT_BOXES = [['Chord', 'melodic'], ['Arp', 'melodic'], ['Bell', 'melodic'], ['Melody A', 'melodic'], ['Melody B', 'melodic'], ['Drum', 'rhythmic'], ['Perc 1', 'rhythmic'], ['Perc 2', 'rhythmic'], ['Bass', 'rhythmic'], ['Sub Bass', 'rhythmic'], ['Sampler', 'rhythmic']];
+  function kitBoxOf(d, used) {
+    const bySlot = { chords: 'Chord', arp: 'Arp', melodyA: 'Melody A', melodyB: 'Melody B', bass: 'Bass' }, byT = { drum: 'Drum', perc1: 'Perc 1', perc2: 'Perc 2', sub: 'Sub Bass' };
+    let n = (d.group === 'melodic' && bySlot[d.slot]) || (d.group === 'rhythmic' && byT[d.tslot]) || null;
+    if (!n) {
+      if (d.synth === 'arp' || d.synth === 'marp') n = 'Arp'; else if (d.synth === 'bells') n = 'Bell'; else if (d.synth === 'mbass') n = 'Bass'; else if (d.synth === 'pulse') n = 'Drum'; else if (d.synth === 'sub') n = 'Sub Bass';
+      else if (d.group === 'melodic' && d.synth === 'melody') n = !used.has('Melody A') ? 'Melody A' : 'Melody B';
+      else if (d.group === 'rhythmic') n = ['Drum', 'Perc 1', 'Perc 2'].find((x) => !used.has(x)) || null;
+    }
+    return n && !used.has(n) ? n : null;
+  }
+  function arrangeKitBoxes() {
+    const used = new Map(), rows = [...document.querySelectorAll('.stemrow[data-id]')];
+    document.querySelectorAll('.stemrow.slotless').forEach((r) => r.remove());
+    for (const r of rows) { const d = cfg.stems.find((q) => q.id === Number(r.dataset.id)); if (!d) continue; const n = kitBoxOf(d, used); if (n) used.set(n, r); else r.style.display = 'none'; }
+    for (const [name, group] of KIT_BOXES) {
+      const host = document.querySelector(`[data-host="${group}"]`); if (!host) continue;
+      let r = used.get(name);
+      if (r) { const nm = r.querySelector('.name'); if (nm) nm.textContent = name; r.style.display = ''; }
+      else { r = document.createElement('div'); r.className = 'stemrow slotless'; r.style.cssText = 'opacity:.35;pointer-events:none'; r.innerHTML = `<button class="stem" type="button" disabled style="--c:#888"><span class="dot"></span><span class="name">${name}</span><span class="role">Empty</span><span class="st"></span></button>`; }
+      host.appendChild(r);
+    }
+    const nat = document.getElementById('pNatC'); if (nat) nat.style.display = 'none';
+  }
   function buildStemRows() {
     document.querySelectorAll('[data-host]').forEach((h) => h.replaceChildren()); /* the rows are placed into the Perform layout below */
     const row = (s) => `
@@ -1294,6 +1319,7 @@
       const d = cfg.stems.find((q) => q.id === Number(r.dataset.id)), h = d && document.querySelector(`[data-host="${d.group}"]`); if (h) h.appendChild(r);
     }
     { const lr = $('#stems').querySelector('.liverow'), lh = $('#pLiveHost'); if (lr && lh) lh.appendChild(lr); }
+    arrangeKitBoxes();
     fillFxSources();
     if (!sheet) sheet = ResonanceXY.createSheet({
       send,
