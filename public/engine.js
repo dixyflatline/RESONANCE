@@ -1681,7 +1681,7 @@
       if (k && !$('#skName').value) $('#skName').value = k.editable ? k.name : '';
     };
     const mixNow = () => { const m = {}; for (const [k, v] of Object.entries(mixSel)) if (v) m[k] = v; return m; };
-    const mixName = (role, key) => { if (!key) return "The kit's own"; if (key.startsWith('synth:')) { const sl = slots.find((x) => x.id === role), vv = sl && sl.voices.find((x) => 'synth:' + x.id === key); return (vv ? vv.name : key.slice(6)) + ' (synth)'; } const e = lib.find((x) => x.key === key); return e ? e.name : key; };
+    const mixName = (role, key) => { if (!key) return "Kit's own"; if (key.startsWith('synth:')) { const sl = slots.find((x) => x.id === role), vv = sl && sl.voices.find((x) => 'synth:' + x.id === key); return (vv ? vv.name : key.slice(6)) + ' (synth)'; } const e = lib.find((x) => x.key === key); return e ? e.name : key; };
     const paintMix = () => $('#kitMix').querySelectorAll('.vbtn').forEach((b) => { const k = mixSel[b.dataset.mix]; b.querySelector('b').textContent = mixName(b.dataset.mix, k); b.classList.toggle('set', !!k); });
     /* The voice finder: a search box and category chips over one list. Categories only help to find a sound; any voice can play any role. */
     const openFinder = (role) => {
