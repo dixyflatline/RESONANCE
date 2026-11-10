@@ -88,7 +88,7 @@
     if (packChanged) {
       for (const k of Object.keys(xyState)) delete xyState[k]; for (const k of Object.keys(keptXY)) delete keptXY[k]; // the new pack's pads start at their defaults
       if (sheet) sheet.close();
-      if (!$('#packs').hidden) loadPackList();
+      if (document.body.dataset.tab === 'samples') loadPackList();
     }
     if (first) {
       quantize = c.quantize || 'beat';
@@ -367,12 +367,14 @@
   $('#stopTop').addEventListener('click', () => { if (goStop()) $('#stopAll').click(); else $('#startSong').click(); });
   setInterval(() => { const b = $('#stopTop'), run = goStop(), t = run ? 'STOP ALL' : 'START SONG'; if (b.textContent !== t) b.textContent = t; b.classList.toggle('go', !run); b.title = run ? 'Stops every instrument with a 1 second fade. Stays on air.' : 'Starts the song after a two-bar count-in; the instruments you switched on enter together on bar 1.'; }, 150);
   function showTab(t) {
-    if (!['configure', 'perform', 'chords', 'people', 'licks'].includes(t)) t = 'perform';
+    if (!['explore', 'plan', 'perform', 'chords', 'people', 'licks', 'samples'].includes(t)) t = 'perform';
     const lf = $('#licksFrame'); if (t === 'licks') { if (!lf.getAttribute('src')) lf.src = 'licks.html'; } else { try { lf.contentWindow.postMessage({ type: 'stop' }, location.origin); } catch { /* not loaded yet */ } } /* the Lick manager loads when first opened, and stops its sound when you leave */
     document.body.dataset.tab = t;
     document.querySelectorAll('#topbar .tab').forEach((a) => a.classList.toggle('on', a.dataset.tab === t));
     if (t === 'people') openPeople(); else closePeople();
-    if (t === 'configure') { try { loadKits(); } catch { /* the sheet shows its own error */ } try { fpSheet(); } catch { /* same */ } slEdLoadList(); }
+    if (t === 'explore') { try { loadKits(); } catch { /* the sheet shows its own error */ } try { fpSheet(); } catch { /* same */ } }
+    if (t === 'plan') slEdLoadList();
+    if (t === 'samples') loadPackList();
     if (t === 'perform') mixerSync();
     if (t === 'chords') { try { if (ctx && cfg) updateChords(Math.max(0, ctx.currentTime - t0)); } catch { /* no chart yet */ } chBuilt = ''; updateChordsTab(); }
   }
@@ -585,7 +587,7 @@
   function liveRoute() {
     for (const k of ['a', 'b']) document.querySelectorAll(`.fxbtn.livefx[data-slot="${k}"]`).forEach((b) => b.classList.toggle('on', !!L[k]));
     const gv = $('#liveGv'); if (gv) gv.textContent = Math.round(L.gain * 100) + '%';
-    const b = $('#liveOn'); if (b) { b.dataset.state = live.on && !liveMuted ? 'playing' : live.starting ? 'starting' : 'off'; b.querySelector('.st').textContent = live.on ? (liveMuted ? 'muted' : 'live') : live.starting ? 'starting' : ''; const nm = b.querySelector('.name'); if (nm) nm.textContent = !L.enabled ? 'DISABLED' : live.starting ? 'STARTING…' : live.on && !liveMuted ? 'MUTE' : 'UNMUTE'; b.disabled = !L.enabled; if (!L.enabled) b.title = 'The live input is disabled. Enable it in Configure, Sound Check A.'; b.title = live.on ? (liveMuted ? 'Unmute the live input' : 'Mute the live input (it stays open)') : 'Open the live input (microphone, 3.5 mm or interface) and unmute it. Choose the input in Configure, Sound Check A.'; }
+    const b = $('#liveOn'); if (b) { b.dataset.state = live.on && !liveMuted ? 'playing' : live.starting ? 'starting' : 'off'; b.querySelector('.st').textContent = live.on ? (liveMuted ? 'muted' : 'live') : live.starting ? 'starting' : ''; const nm = b.querySelector('.name'); if (nm) nm.textContent = !L.enabled ? 'DISABLED' : live.starting ? 'STARTING…' : live.on && !liveMuted ? 'MUTE' : 'UNMUTE'; b.disabled = !L.enabled; if (!L.enabled) b.title = 'The live input is disabled. Enable it in Plan, Sound Check A.'; b.title = live.on ? (liveMuted ? 'Unmute the live input' : 'Mute the live input (it stays open)') : 'Open the live input (microphone, 3.5 mm or interface) and unmute it. Choose the input in Plan, Sound Check A.'; }
     if (!live.on) return;
     const now = ctx.currentTime;
     for (const k of ['a', 'b']) live.sends[k].gain.setTargetAtTime(L[k] ? 1 : 0, now, 0.03);
@@ -622,7 +624,7 @@
     liveRoute();
   }
   async function liveStart() {
-    if (!L.enabled) { liveNote('The live input is disabled. Enable it in Configure, Sound Check A.', true); return; }
+    if (!L.enabled) { liveNote('The live input is disabled. Enable it in Plan, Sound Check A.', true); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { liveNote('This page cannot use the microphone. Open it as http://localhost:… on this Mac (not the network address).', true); openLive(true); return; }
     if (!ctx) { liveNote('Start the engine first.', true); openLive(true); return; }
     liveStop(); live.starting = true; liveRoute();
@@ -673,7 +675,7 @@
     }
     $('#liveOn').addEventListener('click', () => { if (live.starting) return; if (!live.on) { liveMuted = false; liveStart(); } else { liveMuted = !liveMuted; liveRoute(); } });
     liveRoute();
-    $('#liveGear').addEventListener('click', () => { showTab('configure'); });
+    $('#liveGear').addEventListener('click', () => { showTab('plan'); });
     $('#liveCh').value = L.ch; $('#liveGain').value = L.gain; $('#liveDry').checked = L.dry; $('#liveClean').checked = L.clean;
     $('#liveGain').addEventListener('input', (e) => { L.gain = Number(e.target.value); keepLive(); liveRoute(); });
     $('#liveDry').addEventListener('change', (e) => { L.dry = e.target.checked; keepLive(); liveRoute(); });
@@ -710,7 +712,7 @@
     d.textContent = `${ctx.state} · ${ctx.sampleRate / 1000} kHz · latency ${lat} ms` + (ps ? ` · dropouts ${ps.underrunEvents} (${Math.round(ps.underrunDuration * 1000)} ms)` : ' · dropout count not available in this browser');
   }, 2000);
   async function start() {
-    /* A bigger audio buffer rides out busy moments (a pop-up, another program, the page in the background) without crackles; the cost is a little delay on the live input. Choose in Configure, Sound Check B. */
+    /* A bigger audio buffer rides out busy moments (a pop-up, another program, the page in the background) without crackles; the cost is a little delay on the live input. Choose in Plan, Sound Check B. */
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: latencyMode() });
     await ctx.resume();
     ctx.addEventListener('statechange', () => { if (ctx.state !== 'running') { toast('audio', 'err', 'The audio was interrupted by the browser or system. Resuming…', 6000); ctx.resume().catch(() => {}); } });
@@ -1561,8 +1563,8 @@
   const fmtSize = (b) => (b ? (b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB') : 'no files');
   let packData = null;
 
-  function openPacks() { $('#packs').hidden = false; loadPackList(); }
-  function closePacks() { $('#packs').hidden = true; }
+  function openPacks() { showTab('samples'); }
+  function closePacks() { showTab('explore'); }
 
   async function loadPackList() {
     try {
@@ -1714,7 +1716,7 @@
       send({ type: 'kitSave', name, micro: microNow() }); toast('kit', 'ok', `✓ Saved favorite “${name}”`); setTimeout(loadKits, 500);
     });
   }
-  const openKits = () => { showTab('configure'); };
+  const openKits = () => { showTab('explore'); };
   const closeKits = () => {};
 
   // ---------------- Fingerprints: a saved, proven performance state (docs/FINGERPRINTS.md) ----------------
@@ -1976,11 +1978,10 @@
   $('#key').innerHTML = ResonanceSynth.KEYS.map((k) => `<option>${k}</option>`).join('');
   $('#packBtn').addEventListener('click', () => { window.closeMenu && window.closeMenu(); openPacks(); });
   $('#packsClose').addEventListener('click', closePacks);
-  $('#fpBtn').addEventListener('click', () => { showTab('configure'); });
+  $('#fpBtn').addEventListener('click', () => { showTab('explore'); });
   $('#kitBtn').addEventListener('click', openKits); $('#kitsClose').addEventListener('click', closeKits); $('#kitsRescan').addEventListener('click', loadKits);
   $('#packsRescan').addEventListener('click', loadPackList);
-  $('#packs').addEventListener('pointerdown', (e) => { if (e.target === $('#packs')) closePacks(); });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#packs').hidden) closePacks(); if (e.key === 'Escape' && !$('#kits').hidden) closeKits(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#kits').hidden) closeKits(); });
   $('#startBtn').addEventListener('click', async () => { $('#startBtn').disabled = true; await start(); });
   $('#quantize').addEventListener('change', (e) => { quantize = e.target.value; reportQuantize(); toast('quant', 'ok', `✓ Quantize: ${e.target.selectedOptions[0].textContent}. Taps now land on the next ${quantize === 'bar' ? 'bar line' : quantize === 'half' ? 'half bar' : 'beat'}`); });
   const showFade = () => { $('#fadeInVal').textContent = Number($('#fadeIn').value).toFixed(1) + ' s'; $('#fadeOutVal').textContent = Number($('#fadeOut').value).toFixed(1) + ' s'; };

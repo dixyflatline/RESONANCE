@@ -177,7 +177,7 @@
   #topbar .brand { font-weight:700; letter-spacing:.28em; font-size:14px; } .tabs { display:flex; gap:4px; align-items:flex-end; height:100%; }
   .tab { padding:9px 22px; border-radius:10px 10px 0 0; color:#a3abd1; font-weight:500; cursor:pointer; border:1px solid transparent; border-bottom:0; margin-bottom:-1px; } .tab:hover { color:#fff; } .tab.on { background:#151b3a; color:#fff; font-weight:600; border-color:var(--line); }
   #topbar .pill { margin:0; } #mixerBtn { display:none; } body[data-tab="perform"] #mixerBtn { display:inline-flex; }
-  #cfg { position:fixed; left:0; right:0; top:48px; bottom:0; z-index:50; background:var(--bg); overflow:auto; padding:14px 16px 24px; display:none; } body[data-tab="configure"] #cfg { display:block; }
+  #cfg { position:fixed; left:0; right:0; top:48px; bottom:0; z-index:50; background:var(--bg); overflow:auto; padding:14px 16px 24px; display:none; } body[data-tab="explore"] #cfg, body[data-tab="plan"] #cfg { display:block; } body[data-tab="explore"] .cfgpage[data-page="plan"], body[data-tab="plan"] .cfgpage[data-page="explore"] { display:none; }
   .phase { display:flex; align-items:baseline; gap:10px; padding:0 2px; } .phase b { font-size:20px; letter-spacing:.04em; } .phase span { color:var(--muted); font-size:12px; }
   .cfgcols { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px; align-items:start; } .cfgcol { display:flex; flex-direction:column; gap:14px; min-width:0; }
   #cfg .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:10px; min-width:0; }
@@ -379,6 +379,9 @@
   #tonight #slSel { font-size:var(--fs-chip); }
   body:not([data-tab="perform"]) #topbar #pGong { display:none; }
   .pgrid .padrow .xy-mini { flex:none; width:40px; height:56px; align-self:stretch; }
+  /* Samples tab: the pack browser as a page */
+  #packs { position:fixed; left:0; right:0; top:48px; bottom:0; inset:48px 0 0 0; z-index:50; background:var(--bg); backdrop-filter:none; display:none; align-items:flex-start; justify-content:center; overflow:auto; padding:16px; } body[data-tab="samples"] #packs { display:flex; }
+  #packs .sheet { width:min(1200px,100%); max-height:none; border:0; background:transparent; overflow:visible; margin:0 auto; } #packs .sheet > header { padding:0 0 12px; border:0; } #packs .sheet > header h2 { font-size:var(--fs-box,16px); } #packsClose { display:none; } #packs .sheet > footer { padding:12px 0 0; }
   #gate { z-index:6; background:rgba(11,14,28,.97); }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
@@ -392,7 +395,7 @@
 <div id="srvBanner" hidden role="alert"></div>
 <header id="topbar">
   <div class="brand">RESONANCE</div>
-  <nav class="tabs"><a class="tab" data-tab="configure">Configure</a><a class="tab on" data-tab="perform">Perform</a><a class="tab" data-tab="chords">Chords</a><a class="tab" data-tab="people">People</a><a class="tab" data-tab="licks">Licks</a></nav>
+  <nav class="tabs"><a class="tab" data-tab="explore">Explore</a><a class="tab" data-tab="plan">Plan</a><a class="tab on" data-tab="perform">Perform</a><a class="tab" data-tab="chords">Chords</a><a class="tab" data-tab="people">People</a><a class="tab" data-tab="licks">Licks</a><a class="tab" data-tab="samples">Samples</a></nav>
   <span style="flex:1"></span>
   <span id="pGong" data-host="climax"></span>
   <button id="mixerBtn" class="pill" type="button" title="Mixer: each fader is the loudest the audience can make that instrument">Mixer</button>
@@ -488,10 +491,8 @@
     <div id="progress"></div>
   </div>
 </main>
-<section id="cfg" aria-label="Configure">
-  <div class="cfgcols">
-    <div class="cfgcol"><div class="phase"><b>Explore</b><span>Choose the song and its sound</span></div>
-<div class="box"><div class="bt">Step I · Song</div>
+<section id="cfg" aria-label="Explore and Plan">
+<div class="cfgpage" data-page="explore"><div class="phase"><b>Explore</b><span>Choose the song and its sound, then save it</span></div><div class="cfgcols"><div class="cfgcol"><div class="box"><div class="bt">Step I · Song</div>
         <div id="songNote" class="bn">Choose a MusicXML file, or use the built-in progression. A file fills Key, Meter and Tempo; you can still change them. The progression runs endlessly; the gong ends the show.</div>
   <div id="xmlBox">
     <span class="label">Chord chart (MusicXML)</span>
@@ -523,8 +524,7 @@
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lushVoices" checked><span>Lush voices</span></label>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lushVerb" checked><span>Lush reverb</span></label>
   </div>
-      </div>
-<div class="box"><div class="bt">Step II · Kit, instruments and templates</div>
+      </div></div><div class="cfgcol"><div class="box"><div class="bt">Step II · Kit, instruments and templates</div>
   <section><div class="label dh">Sample pack</div>
     <button id="packBtn" title="Browse and switch sample packs"><span class="label">Sample pack</span><b id="packName">–</b><span class="go">Browse packs…</span></button>
     <div id="packStatus"></div>
@@ -539,10 +539,7 @@
     <footer><span>Kits are files in <code>soundkits/</code>, favorites in <code>favorites/</code>; commit the ones you trust.</span><button id="kitsRescan">Refresh</button></footer>
   </div>
 </div>
-      </div>
-    </div>
-    <div class="cfgcol"><div class="phase"><b>Plan</b><span>Save it, then order the evening</span></div>
-<div class="box"><div class="bt">Step III · Fingerprint (whole engine state)</div>
+      </div></div><div class="cfgcol"><div class="box"><div class="bt">Step III · Fingerprint (whole engine state)</div>
 <div id="fps">
   <div class="sheet" role="dialog" aria-label="Fingerprints">
     <header>
@@ -553,19 +550,15 @@
     <footer><span>Recipes are text files in <code>fingerprints/</code> (commit them); the audio is in <code>fingerprints/audio/</code> (not in git: back it up).</span></footer>
   </div>
 </div>
-      </div>
-<div class="box"><div class="bt">Step IV · Set list<span class="bs"><select id="slEdSel" title="Set lists are text files in setlists/"></select><button id="slEdNew" type="button">New…</button><button id="slEdSave" type="button">Save</button></span></div>
+      </div></div></div></div>
+<div class="cfgpage" data-page="plan"><div class="phase"><b>Plan</b><span>Order the evening and check the room</span></div><div class="cfgcols"><div class="cfgcol"><div class="box"><div class="bt">Step IV · Set list<span class="bs"><select id="slEdSel" title="Set lists are text files in setlists/"></select><button id="slEdNew" type="button">New…</button><button id="slEdSave" type="button">Save</button></span></div>
         <div id="slEdRows"></div>
         <div class="bs2"><select id="slEdAdd"></select><button id="slEdAddBtn" type="button">Add song</button></div>
         <div class="bn">A set list is a text file ordering fingerprints. Perform shows only the names.</div>
-      </div>
-    </div>
-    <div class="cfgcol"><div class="phase"><b>Play</b><span>Check the instrument and the server</span></div>
-<div class="box"><div class="bt">Sound Check A · Live instrument</div>
+      </div></div><div class="cfgcol"><div class="box"><div class="bt">Sound Check A · Live instrument</div>
         <div class="bn">Start and stop the live input from the Live input row on Perform. Input, channel, level and noise clean-up are here.</div>
         <div id="scA"></div>
-      </div>
-<div class="box"><div class="bt">Sound Check B · Server</div>
+      </div></div><div class="cfgcol"><div class="box"><div class="bt">Sound Check B · Server</div>
   <section><div class="label dh">Daqian 大千 · join from a phone</div>
     <div id="urls"></div>
     <div id="qr" title="Scan with a phone camera" style="background:#fff;padding:8px;border-radius:8px;width:150px;margin-top:8px"></div>
@@ -587,9 +580,7 @@
   <div id="srv"><span id="srvInfo">…</span><button id="restartBtn" title="Stops and starts the server (needs npm start)">Restart server</button></div>
   <a href="/rehearsal" target="_blank" rel="noopener" style="color:var(--accent);font-size:13px" title="Simulated audience and a live monitor. Works only on the machine that runs the server.">Rehearsal: simulated audience &amp; monitor ↗</a>
   </section>
-      </div>
-    </div>
-  </div>
+      </div></div></div></div>
 </section>
 <section id="vLicks" aria-label="Licks"><iframe id="licksFrame" title="Lick manager"></iframe></section>
 <section id="vChords" aria-label="Chords">
@@ -614,7 +605,7 @@
     </div>
   </div>
 </div>
-<div id="packs" hidden>
+<div id="packs">
   <div class="sheet" role="dialog" aria-label="Sample packs">
     <header>
       <h2>Sample packs<small>Switching fades out everything that's playing, then loads the new pack.</small></h2>
