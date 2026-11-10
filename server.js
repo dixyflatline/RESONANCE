@@ -87,6 +87,7 @@ const PACKS_DIR = path.join(ROOT, 'packs');
 const KITS_DIR = path.join(ROOT, 'kits'); // older favorites (read, and removed from here too)
 const Fingerprints = require('./lib/fingerprints').create(path.join(ROOT, 'fingerprints')); // saved performance states (docs/FINGERPRINTS.md)
 const FAV_DIR = path.join(ROOT, 'favorites'); // favorites are saved here
+const DRUMKITS_DIR = path.join(ROOT, 'drumkits'); // drum kits cut from SoundFonts (tools/sf2-drumkit.js): drumkits/<id>/kit.json + one WAV per pad. Git-ignored: they are your own purchased samples.
 const SOUNDKITS_DIR = path.join(ROOT, 'soundkits'); // sound kits: the voice of each melodic role (lib/soundkits.js)
 
 // config.json: global settings (default pack, quantize, fades) + fallback tempo/key for packs that don't set their own.
@@ -436,6 +437,16 @@ function handle(req, res) {
       catch { res.writeHead(400); res.end('bad json'); }
     });
     return;
+  }
+  if (p.startsWith('/drumkits/')) {
+    const f = safeJoin(DRUMKITS_DIR, p.slice('/drumkits/'.length));
+    return f ? sendFile(res, f) : (res.writeHead(403), res.end());
+  }
+  if (p === '/api/drumkits') { // the drum kits in drumkits/ (name and pads), for the Sound menus of the drum slots. Operator only.
+    if (!admin || req.method !== 'GET') { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
+    const kits = []; let ids = []; try { ids = fs.readdirSync(DRUMKITS_DIR).filter((d) => /^[a-z0-9-]{1,48}$/.test(d)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); } catch { /* none yet */ }
+    for (const id of ids) { try { const k = JSON.parse(fs.readFileSync(path.join(DRUMKITS_DIR, id, 'kit.json'), 'utf8')); kits.push({ id, name: String(k.name || id), pads: (k.pads || []).map((x) => ({ note: x.note, key: x.key, name: x.name, file: x.file })) }); } catch { /* not a kit folder */ } }
+    return json(res, { kits });
   }
   if (p.startsWith('/soundkits/')) {
     const f = safeJoin(SOUNDKITS_DIR, p.slice('/soundkits/'.length));

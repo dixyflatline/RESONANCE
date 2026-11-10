@@ -1629,12 +1629,26 @@
   }
   let kitPendingNow = null;
   const MOCK_SLOTS = [["Chord", "Warm pad", "Mixolydian", "60%", "m"], ["Arp", "Cimbalon", "Circle of 4ths", "70%", "m"], ["Bell", "Glass bells", "Pentatonic", "80%", "m"], ["Melody A", "Lotusland", "Jazz licks", "90%", "m"], ["Melody B", "303 bass", "Pentatonic", "70%", "m"], ["Drum", "Breakbeat kit", "Funk drum", "90%", "r"], ["Perc 1", "Darbuka", "Darbuka", "80%", "r"], ["Perc 2", "Congas", "Latin drum", "80%", "r"], ["Bass", "Funky bass", "Funk bass", "90%", "r"], ["Sub Bass", "Empty", "Walking bass", "80%", "r"], ["Sampler", "Rain loop 84 BPM", "Tempo-fit loop", "70%", "r"]]; /* Step II is a copy of the design mockup: nothing here is wired yet */
+  let drumKits = [];
+  const DRUM_SLOTS = { 'Drum': 0, 'Perc 1': 1, 'Perc 2': 2 }; /* the slots whose Sound menu lists the hip-hop drum kits (the SoundFont kits cut with tools/sf2-drumkit.js) */
+  let drumCtx = null; const drumBufs = new Map();
+  async function previewDrums(kit) { /* listen to a drum kit: kick, hat, snare, hat, twice */
+    if (!kit || !kit.pads.length) return;
+    const c = drumCtx || (drumCtx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === 'suspended') c.resume();
+    const pick = (re, i) => kit.pads.find((p) => re.test(p.name)) || kit.pads[Math.min(i, kit.pads.length - 1)];
+    const K = pick(/kick|kik|808/i, 1), S = pick(/snr|snare/i, 4), H = pick(/hat/i, 8), seq = [K, H, S, H, K, K, S, H];
+    const buf = async (p) => { const k = kit.id + '/' + p.file; if (!drumBufs.has(k)) drumBufs.set(k, await c.decodeAudioData(await (await fetch('/drumkits/' + kit.id + '/' + encodeURIComponent(p.file))).arrayBuffer())); return drumBufs.get(k); };
+    const bufs = await Promise.all(seq.map(buf)); let t = c.currentTime + 0.05;
+    bufs.forEach((b, i) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = 0.9; s.connect(g); g.connect(c.destination); s.start(t + i * 0.26); });
+  }
   async function loadKits() {
     const b = $('#kitBody'); if (!b) return;
+    try { drumKits = (await (await fetch('/api/drumkits', { cache: 'no-store' })).json()).kits || []; } catch { drumKits = []; }
     b.innerHTML = `<div class="mkkit"><span>Kit: Jazz trio <em>· changed since saved</em></span><span class="dd">▾</span></div>
       <div class="mkhead"><span class="c1">Slot</span><span class="c2">Sound (any type in any slot)</span><span class="c3">Template</span><span class="c5"></span></div>
-      ${MOCK_SLOTS.map(([n, s, t, c, g]) => `<div class="mkrow"><span class="c1 ${g === 'm' ? 'mel' : 'rhy'}">${esc(n)}</span><span class="c2 mkdd${s === 'Empty' ? ' dim' : ''}"><span>${esc(s)}</span><span class="dd">▾</span></span><span class="c3 mkdd tpl${s === 'Empty' ? ' dim' : ''}"><span>${esc(t)}</span><span class="dd">▾</span></span><span class="c5"><button type="button" title="Listen to the combined result of this slot">Preview</button><button type="button" aria-label="Remove slot" class="x">✕</button></span></div>`).join('')}
+      ${MOCK_SLOTS.map(([n, s, t, c, g]) => `<div class="mkrow"><span class="c1 ${g === 'm' ? 'mel' : 'rhy'}">${esc(n)}</span>${n in DRUM_SLOTS ? `<select class="c2 mkdd" data-slot="${esc(n)}" aria-label="Sound for ${esc(n)}"><option value="">Empty</option>${drumKits.map((k, i) => `<option value="${esc(k.id)}" ${i === DRUM_SLOTS[n] % Math.max(1, drumKits.length) ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select>` : `<span class="c2 mkdd${s === 'Empty' ? ' dim' : ''}"><span>${esc(s)}</span><span class="dd">▾</span></span>`}<span class="c3 mkdd tpl${s === 'Empty' ? ' dim' : ''}"><span>${esc(t)}</span><span class="dd">▾</span></span><span class="c5"><button type="button" data-preview="${esc(n)}" title="Listen to the combined result of this slot">Preview</button><button type="button" aria-label="Remove slot" class="x">✕</button></span></div>`).join('')}
       <div class="mkadd"><button type="button">+ Add slot</button><span>Any sound in any slot, then its template. Slots can be named, added, removed or left empty.</span></div>`;
+    b.querySelectorAll('button[data-preview]').forEach((bt) => bt.addEventListener('click', () => { const n = bt.dataset.preview; if (!(n in DRUM_SLOTS)) return; const sel = b.querySelector(`select[data-slot="${n}"]`); previewDrums(drumKits.find((k) => k.id === (sel && sel.value))); }));
   }
   function renderKits() {
     const d = kitData, cur = d.current || {}, picks = cur.picks || {};

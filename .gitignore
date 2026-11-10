@@ -15,3 +15,5 @@ soundkits/lib-*/
 # fingerprint audio (the manifests in fingerprints/*.json are committed; see docs/FINGERPRINTS.md)
 fingerprints/audio/
 history/
+# drum kits cut from your own SoundFonts (tools/sf2-drumkit.js)
+drumkits/
