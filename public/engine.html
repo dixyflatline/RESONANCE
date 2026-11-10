@@ -381,7 +381,7 @@
   .pgrid .padrow .xy-mini { flex:none; width:40px; height:56px; align-self:stretch; }
   /* Samples tab: the pack browser as a page */
   #packs { position:fixed; left:0; right:0; top:48px; bottom:0; inset:48px 0 0 0; z-index:50; background:var(--bg); backdrop-filter:none; display:none; align-items:flex-start; justify-content:center; overflow:auto; padding:16px; } body[data-tab="samples"] #packs { display:flex; }
-  #packs .sheet { width:min(1200px,100%); max-height:none; border:0; background:transparent; overflow:visible; margin:0 auto; } #packs .sheet > header { padding:0 0 12px; border:0; } #packs .sheet > header h2 { font-size:var(--fs-box,16px); } #packsClose { display:none; } #packs .sheet > footer { padding:12px 0 0; }
+  #packs .sheet { width:min(1200px,100%); max-height:none; border:0; background:transparent; overflow:visible; margin:0 auto; } #packs .sheet > header { padding:0 0 12px; border:0; } #packs .sheet > header h2 { font-size:var(--fs-box,16px); } #packsClose { display:inline-block; white-space:nowrap; } #packs .sheet > footer { padding:12px 0 0; }
   .vbtn { height:auto !important; min-height:46px; padding:6px 8px !important; overflow:hidden; } .vbtn .label { margin:0 !important; line-height:1.2; } .vbtn b { line-height:1.3; }
   #kitMix.kitgrid { grid-template-columns:repeat(auto-fit, minmax(76px, 1fr)); }
   .cfgpage[data-page="explore"] .cfgcols { grid-template-columns:minmax(260px,320px) minmax(0,1.5fr) minmax(0,1fr); }
@@ -612,7 +612,7 @@
   <div class="sheet" role="dialog" aria-label="Sample packs">
     <header>
       <h2>Sample packs<small>Switching fades out everything that's playing, then loads the new pack.</small></h2>
-      <button id="packsClose">Close</button>
+      <button id="packsClose">← Back to Explore</button>
     </header>
     <div id="packList"></div>
     <footer><span>To add a pack, drop a folder of loops into <code>packs/</code> (see packs/README.md).</span><button id="packsRescan">Rescan</button></footer>
