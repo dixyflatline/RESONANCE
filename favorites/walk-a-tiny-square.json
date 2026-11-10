@@ -10,7 +10,7 @@
     "melodyB": "lib-strings-ms20-smooth-string:chords"
   },
   "melodic": "melody-trap",
-  "rhythmic": "rhythm-bass-jazz",
+  "rhythmic": "rhythm-syncopated",
   "micro": {
     "a": {
       "preset": "glitch",
