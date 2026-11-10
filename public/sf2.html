@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SoundFont browser</title>
+<style>
+  :root { --bg:#0b0e1c; --panel:#121733; --line:#232a4d; --line2:#323a66; --fg:#e8ebff; --muted:#a3abd1; --accent:#7aa2ff; --on:#1d5a43; }
+  * { box-sizing:border-box; } html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.4 Inter, system-ui, -apple-system, sans-serif; }
+  body { display:grid; grid-template-rows:auto 1fr; height:100vh; }
+  button, select, input { font:inherit; color:var(--fg); background:#171d3f; border:1px solid var(--line2); border-radius:8px; padding:6px 12px; } button { cursor:pointer; } button:hover { border-color:var(--accent); }
+  input[type=search] { background:var(--bg); min-width:0; } input[type=range] { padding:0; accent-color:var(--accent); }
+  header { display:flex; gap:12px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); flex-wrap:wrap; } header h1 { margin:0; font-size:15px; letter-spacing:.14em; text-transform:uppercase; } header .dir { color:var(--muted); font-size:11px; flex:1; min-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  main { display:grid; grid-template-columns:300px minmax(0,1fr); min-height:0; }
+  #left { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; } #left .top { padding:10px; display:flex; flex-direction:column; gap:8px; } #chips { display:flex; flex-wrap:wrap; gap:4px; } .chip { padding:2px 9px; font-size:11px; border-radius:999px; } .chip.on { background:#2b3a7a; border-color:var(--accent); }
+  #files { overflow:auto; padding:0 6px 10px; flex:1; } .f { display:flex; justify-content:space-between; gap:8px; width:100%; text-align:left; border:1px solid transparent; background:transparent; border-radius:8px; padding:6px 10px; } .f small { color:var(--muted); } .f.on { background:#1c2550; border-color:var(--accent); } .f.kit b { color:#e0655a; }
+  #right { overflow:auto; padding:14px 18px 40px; min-width:0; } h2 { margin:0 0 2px; font-size:16px; } .sub { color:var(--muted); font-size:12px; margin-bottom:10px; }
+  .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0; } .bar label { color:var(--muted); font-size:12px; display:flex; gap:6px; align-items:center; }
+  #pads { display:grid; grid-template-columns:repeat(auto-fill, minmax(104px,1fr)); gap:6px; }
+  .pad { text-align:left; padding:7px 9px; min-height:54px; display:flex; flex-direction:column; gap:2px; background:#171d3f; } .pad b { font-size:12px; } .pad span { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .pad.hit { background:#2b3a7a; border-color:var(--accent); }
+  table { width:100%; border-collapse:collapse; font-size:12px; margin-top:14px; } th { text-align:left; color:var(--muted); font-weight:500; padding:4px 8px; border-bottom:1px solid var(--line); } td { padding:3px 8px; border-bottom:1px solid #1a2144; white-space:nowrap; } tr.play { cursor:pointer; } tr.play:hover td { background:#171d3f; } tr.cur td { background:#1c2550; } td.n { color:#9db8ff; }
+  canvas { width:100%; height:64px; background:var(--panel); border:1px solid var(--line); border-radius:8px; margin-top:8px; display:block; }
+  .msg { color:var(--muted); padding:20px 0; }
+</style></head>
+<body>
+<header><h1>SoundFont browser</h1><span class="dir" id="dir"></span><label style="display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px">Volume <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"></label><button id="stop" type="button">Stop</button></header>
+<main>
+  <aside id="left"><div class="top"><input id="q" type="search" placeholder="Search sound files…"><div id="chips"></div></div><div id="files"></div></aside>
+  <section id="right"><div class="msg" id="msg">Loading the file list…</div><div id="view" hidden>
+    <h2 id="title"></h2><div class="sub" id="info"></div>
+    <div class="bar"><label>Preset <select id="preset"></select></label><label>Velocity <input id="vel" type="range" min="1" max="127" value="100"><span id="velv">100</span></label><button id="all" type="button">Audition all</button></div>
+    <div id="pads"></div><canvas id="wave" width="900" height="64"></canvas>
+    <table><thead><tr><th></th><th>Keys</th><th>Velocity</th><th>Sample</th><th>Length</th><th>Rate</th><th>Root</th><th>Loop</th></tr></thead><tbody id="rows"></tbody></table>
+  </div></section>
+</main>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s), esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], noteName = (n) => NOTE[n % 12] + (Math.floor(n / 12) - 1);
+  /* ---------- SF2 parser (RIFF sfbk: sdta/smpl audio, pdta presets -> instruments -> samples) ---------- */
+  function parseSf2(buf) {
+    const dv = new DataView(buf), u8 = new Uint8Array(buf), tag = (o) => String.fromCharCode(u8[o], u8[o + 1], u8[o + 2], u8[o + 3]);
+    if (tag(0) !== 'RIFF' || tag(8) !== 'sfbk') throw new Error('not a SoundFont (.sf2) file');
+    const str = (o, n) => { let s = ''; for (let i = 0; i < n && u8[o + i]; i++) s += String.fromCharCode(u8[o + i]); return s.trim(); };
+    let smpl = null, pd = {};
+    const walk = (o, end) => { while (o + 8 <= end) { const id = tag(o), sz = dv.getUint32(o + 4, true), b = o + 8; if (id === 'LIST') { const ty = tag(b); if (ty === 'sdta' || ty === 'pdta') walk(b + 4, b + sz); } else if (id === 'smpl') smpl = { o: b, n: sz >> 1 }; else if (['phdr', 'pbag', 'pgen', 'inst', 'ibag', 'igen', 'shdr'].includes(id)) pd[id] = { o: b, n: sz }; o = b + sz + (sz & 1); } };
+    walk(12, dv.byteLength);
+    if (!smpl || !pd.phdr || !pd.shdr) throw new Error('missing sample or preset data');
+    const rec = (k, size, fn) => { const r = [], t = pd[k]; for (let i = 0; i + size <= t.n; i += size) r.push(fn(t.o + i)); return r; };
+    const phdr = rec('phdr', 38, (o) => ({ name: str(o, 20), preset: dv.getUint16(o + 20, true), bank: dv.getUint16(o + 22, true), bag: dv.getUint16(o + 24, true) }));
+    const bag = (k) => rec(k, 4, (o) => ({ gen: dv.getUint16(o, true) }));
+    const gen = (k) => rec(k, 4, (o) => ({ op: dv.getUint16(o, true), lo: u8[o + 2], hi: u8[o + 3], v: dv.getInt16(o + 2, true), u: dv.getUint16(o + 2, true) }));
+    const pbag = bag('pbag'), pgen = gen('pgen'), ibag = bag('ibag'), igen = gen('igen');
+    const inst = rec('inst', 22, (o) => ({ name: str(o, 20), bag: dv.getUint16(o + 20, true) }));
+    const shdr = rec('shdr', 46, (o) => ({ name: str(o, 20), start: dv.getUint32(o + 20, true), end: dv.getUint32(o + 24, true), ls: dv.getUint32(o + 28, true), le: dv.getUint32(o + 32, true), rate: dv.getUint32(o + 36, true), pitch: u8[o + 40], corr: dv.getInt8(o + 41), type: dv.getUint16(o + 44, true) })).slice(0, -1);
+    const zones = (bags, gens, from, to) => { const out = []; for (let b = from; b < to; b++) { const g = {}; for (let i = bags[b].gen; i < bags[b + 1].gen; i++) g[gens[i].op] = gens[i]; out.push(g); } return out; };
+    const rng = (g, op) => g[op] ? [g[op].lo, g[op].hi] : null, isect = (a, b) => { const x = a || [0, 127], y = b || [0, 127], lo = Math.max(x[0], y[0]), hi = Math.min(x[1], y[1]); return lo <= hi ? [lo, hi] : null; };
+    const presets = [];
+    for (let p = 0; p < phdr.length - 1; p++) {
+      const pz = zones(pbag, pgen, phdr[p].bag, phdr[p + 1].bag), pg = pz.length && !pz[0][41] ? pz[0] : null, regions = [];
+      for (const z of pz) {
+        if (!z[41]) continue;
+        const ins = inst[z[41].u]; if (!ins) continue;
+        const iz = zones(ibag, igen, ins.bag, inst[z[41].u + 1].bag), ig = iz.length && !iz[0][53] ? iz[0] : null;
+        const pkey = isect(rng(pg || {}, 43), rng(z, 43)), pvel = isect(rng(pg || {}, 44), rng(z, 44));
+        for (const q of iz) {
+          if (!q[53]) continue;
+          const get = (op) => (q[op] || (ig && ig[op]) || null), s = shdr[q[53].u]; if (!s) continue;
+          const key = isect(isect(rng(ig || {}, 43), rng(q, 43)), pkey), vel = isect(isect(rng(ig || {}, 44), rng(q, 44)), pvel); if (!key || !vel) continue;
+          const root = get(58) && get(58).v >= 0 ? get(58).v : s.pitch, mode = get(54) ? get(54).u & 3 : 0;
+          regions.push({ key, vel, sample: q[53].u, root, coarse: get(51) ? get(51).v : 0, fine: (get(52) ? get(52).v : 0) + s.corr, scale: get(56) ? get(56).v : 100, mode, pan: get(17) ? get(17).v : 0, att: get(48) ? get(48).v : 0, inst: ins.name });
+        }
+      }
+      regions.sort((a, b) => a.key[0] - b.key[0] || a.vel[0] - b.vel[0]);
+      presets.push({ name: phdr[p].name, bank: phdr[p].bank, num: phdr[p].preset, regions });
+    }
+    return { presets, samples: shdr, pcm: new Int16Array(buf.slice(smpl.o, smpl.o + smpl.n * 2)) };
+  }
+  /* ---------- playback ---------- */
+  let ctx = null, master = null, sf = null, cur = null, bufCache = new Map(), voices = new Set();
+  const audio = () => { if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = Number($('#vol').value); master.connect(ctx.destination); } if (ctx.state === 'suspended') ctx.resume(); return ctx; };
+  const sampleBuf = (i) => { if (bufCache.has(i)) return bufCache.get(i); const s = sf.samples[i], n = Math.max(1, s.end - s.start), b = audio().createBuffer(1, n, Math.max(8000, s.rate || 22050)), d = b.getChannelData(0); for (let k = 0; k < n; k++) d[k] = sf.pcm[s.start + k] / 32768; bufCache.set(i, b); return b; };
+  function stopAll() { for (const v of voices) { try { v.g.gain.cancelScheduledValues(ctx.currentTime); v.g.gain.setTargetAtTime(0, ctx.currentTime, 0.015); v.src.stop(ctx.currentTime + 0.1); } catch { /* ended */ } } voices.clear(); }
+  function play(r, note, when) {
+    const c = audio(), s = sf.samples[r.sample], src = c.createBufferSource(), g = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null;
+    src.buffer = sampleBuf(r.sample); src.playbackRate.value = Math.pow(2, ((note - r.root) * (r.scale / 100) * 100 + r.coarse * 100 + r.fine) / 1200);
+    if (r.mode === 1 || r.mode === 3) { src.loop = true; src.loopStart = (s.ls - s.start) / s.rate; src.loopEnd = (s.le - s.start) / s.rate; }
+    g.gain.value = Math.pow(10, -(r.att || 0) / 200) * (0.3 + 0.7 * Number($('#vel').value) / 127);
+    src.connect(g); if (pan) { pan.pan.value = Math.max(-1, Math.min(1, r.pan / 500)); g.connect(pan); pan.connect(master); } else g.connect(master);
+    const v = { src, g }; voices.add(v); src.onended = () => voices.delete(v);
+    src.start(when || 0); if (src.loop) { const t = (when || c.currentTime) + 2.5; g.gain.setTargetAtTime(0, t, 0.2); src.stop(t + 1); }
+    drawWave(r);
+    return src.buffer.duration / src.playbackRate.value;
+  }
+  function drawWave(r) {
+    const cv = $('#wave'), x = cv.getContext('2d'), w = cv.width, h = cv.height, s = sf.samples[r.sample], n = s.end - s.start, step = Math.max(1, Math.floor(n / w));
+    x.clearRect(0, 0, w, h); x.strokeStyle = '#7aa2ff'; x.beginPath();
+    for (let i = 0; i < w; i++) { let mn = 1, mx = -1; for (let k = 0; k < step; k++) { const v = sf.pcm[s.start + i * step + k] / 32768; if (v < mn) mn = v; if (v > mx) mx = v; } x.moveTo(i, h / 2 - mx * h / 2); x.lineTo(i, h / 2 - mn * h / 2); }
+    x.stroke();
+  }
+  const regionFor = (reg, note, vel) => reg.find((r) => note >= r.key[0] && note <= r.key[1] && vel >= r.vel[0] && vel <= r.vel[1]) || reg.find((r) => note >= r.key[0] && note <= r.key[1]);
+  /* ---------- view ---------- */
+  let files = [], prefix = 'All', loadedName = '';
+  const prefixOf = (n) => /^kit\b/i.test(n) ? 'Kit' : (n.split(/\s+/)[0] || '').toLowerCase().slice(0, 4);
+  function renderFiles() {
+    const q = $('#q').value.trim().toLowerCase(), pf = [...new Set(files.map((f) => prefixOf(f.name)))];
+    $('#chips').innerHTML = ['All', ...pf.sort((a, b) => (a === 'Kit' ? -1 : b === 'Kit' ? 1 : a.localeCompare(b)))].map((p) => `<button type="button" class="chip${p === prefix ? ' on' : ''}" data-p="${esc(p)}">${esc(p)}</button>`).join('');
+    $('#files').innerHTML = files.filter((f) => (prefix === 'All' || prefixOf(f.name) === prefix) && f.name.toLowerCase().includes(q)).map((f) => `<button type="button" class="f${prefixOf(f.name) === 'Kit' ? ' kit' : ''}${f.name === loadedName ? ' on' : ''}" data-n="${esc(f.name)}"><b>${esc(f.name.replace(/\.sf2$/i, ''))}</b><small>${f.size > 1e6 ? (f.size / 1e6).toFixed(1) + ' MB' : Math.round(f.size / 1024) + ' KB'}</small></button>`).join('') || '<div class="msg">No file matches.</div>';
+  }
+  async function openFile(name) {
+    $('#msg').hidden = false; $('#msg').textContent = 'Reading ' + name + '…'; $('#view').hidden = true; stopAll();
+    try {
+      const r = await fetch('/api/sf2/' + encodeURIComponent(name), { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status);
+      sf = parseSf2(await r.arrayBuffer()); bufCache = new Map(); loadedName = name;
+    } catch (e) { $('#msg').textContent = 'Could not open ' + name + ': ' + e.message; return; }
+    $('#msg').hidden = true; $('#view').hidden = false; $('#title').textContent = name.replace(/\.sf2$/i, '');
+    $('#info').textContent = `${sf.presets.length} preset${sf.presets.length === 1 ? '' : 's'} · ${sf.samples.length} samples`;
+    $('#preset').innerHTML = sf.presets.map((p, i) => `<option value="${i}">${esc(p.name || 'Preset ' + p.num)} (${p.regions.length} zones)</option>`).join('');
+    showPreset(0); renderFiles();
+  }
+  function showPreset(i) {
+    cur = sf.presets[i] || { regions: [] };
+    const seen = new Set(), pads = [];
+    cur.regions.forEach((r, n) => { const id = r.key[0] + ':' + r.sample; if (!seen.has(id)) { seen.add(id); pads.push([r, n]); } });
+    $('#pads').innerHTML = pads.slice(0, 160).map(([r, n]) => `<button type="button" class="pad" data-i="${n}"><b>${noteName(r.key[0])}${r.key[1] > r.key[0] ? '–' + noteName(r.key[1]) : ''}</b><span>${esc(sf.samples[r.sample].name)}</span></button>`).join('') + (pads.length > 160 ? `<div class="msg">${pads.length - 160} more in the table below.</div>` : '');
+    $('#rows').innerHTML = cur.regions.map((r, n) => { const s = sf.samples[r.sample]; return `<tr class="play" data-i="${n}"><td>▶</td><td class="n">${noteName(r.key[0])}${r.key[1] > r.key[0] ? '–' + noteName(r.key[1]) : ''}</td><td>${r.vel[0]}–${r.vel[1]}</td><td>${esc(s.name)}</td><td>${((s.end - s.start) / s.rate * 1000).toFixed(0)} ms</td><td>${s.rate} Hz</td><td>${noteName(r.root)}</td><td>${r.mode & 1 ? 'loop' : ''}</td></tr>`; }).join('');
+  }
+  const flash = (el, ms) => { el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), ms || 160); };
+  $('#files').addEventListener('click', (e) => { const b = e.target.closest('.f'); if (b) openFile(b.dataset.n); });
+  $('#chips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) { prefix = b.dataset.p; renderFiles(); } });
+  $('#q').addEventListener('input', renderFiles);
+  $('#preset').addEventListener('change', (e) => showPreset(Number(e.target.value)));
+  $('#vol').addEventListener('input', (e) => { if (master) master.gain.value = Number(e.target.value); });
+  $('#vel').addEventListener('input', (e) => { $('#velv').textContent = e.target.value; });
+  $('#stop').addEventListener('click', stopAll);
+  const noteOf = (r) => (r.root >= r.key[0] && r.root <= r.key[1] ? r.root : r.key[0]);
+  $('#pads').addEventListener('click', (e) => { const b = e.target.closest('.pad'); if (!b) return; const r = cur.regions[Number(b.dataset.i)]; if (r) { play(r, noteOf(r)); flash(b); } });
+  $('#rows').addEventListener('click', (e) => { const t = e.target.closest('tr'); if (!t) return; const r = cur.regions[Number(t.dataset.i)]; document.querySelectorAll('tr.cur').forEach((x) => x.classList.remove('cur')); t.classList.add('cur'); play(r, noteOf(r)); });
+  $('#all').addEventListener('click', () => { const c = audio(); stopAll(); let t = c.currentTime + 0.05; const seen = new Set(); for (const r of cur.regions) { if (seen.has(r.sample)) continue; seen.add(r.sample); const len = Math.min(1.6, play(r, noteOf(r), t)); t += len + 0.12; if (seen.size >= 80) break; } });
+  fetch('/api/sf2', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then((d) => { files = d.files; $('#dir').textContent = d.dir; if (!files.length) { $('#msg').textContent = 'No .sf2 files in ' + d.dir + '. Set SF2_DIR when starting the server to point at another folder.'; return; } $('#msg').textContent = 'Pick a file on the left. Kit files are listed first.'; prefix = files.some((f) => prefixOf(f.name) === 'Kit') ? 'Kit' : 'All'; renderFiles(); })
+    .catch((e) => { $('#msg').textContent = 'Could not list the files: ' + e.message + '. Restart the server to enable the browser.'; });
+})();
+</script></body></html>

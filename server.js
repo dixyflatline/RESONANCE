@@ -288,6 +288,7 @@ function handle(req, res) {
 
   if (p === '/' || p === '/client') return sendFile(res, path.join(ROOT, 'public', 'client.html'));
   if (p === '/engine') return sendFile(res, path.join(ROOT, 'public', 'engine.html'));
+  if (p === '/sf2') return sendFile(res, path.join(ROOT, 'public', 'sf2.html')); // the SoundFont browser (the files come from /api/sf2, operator only)
   if (p === '/listen') return sendFile(res, path.join(ROOT, 'public', 'listen.html'));
   if (p === '/rehearsal' || p === '/api/sim') { // operator only: clients get the same answer as for any page that does not exist
     if (p === '/rehearsal' && isLoopback(req)) return sendFile(res, path.join(ROOT, 'admin', 'rehearsal.html')); // on this machine the page itself always opens, and asks for the key when it needs one; the data (WebSocket, /api/sim) stays behind the key
@@ -371,6 +372,15 @@ function handle(req, res) {
       if (req.method === 'POST' && sub === 'reload') { Licks.reload(); return json(res, { ok: true }); }
     } catch (e) { res.writeHead(500); return res.end(String(e.message)); }
     res.writeHead(405); return res.end('Method not allowed');
+  }
+  if (p === '/api/sf2' || p.startsWith('/api/sf2/')) { // the SoundFont browser (public/sf2.html): lists and serves the .sf2 files in SF2_DIR, read only. Operator only.
+    const dir = process.env.SF2_DIR || path.join(require('os').homedir(), 'Documents', 'Music', 'sound font', 'hiphop', 'Individual Presets');
+    if (!admin || req.method !== 'GET') { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
+    let names = []; try { names = fs.readdirSync(dir).filter((f) => /\.sf2$/i.test(f) && !f.startsWith('.')).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })); } catch { /* folder missing */ }
+    if (p === '/api/sf2') return json(res, { dir, files: names.map((n) => { let size = 0; try { size = fs.statSync(path.join(dir, n)).size; } catch { /* gone */ } return { name: n, size }; }) });
+    let want = ''; try { want = decodeURIComponent(p.slice('/api/sf2/'.length)); } catch { /* bad escape */ }
+    if (!names.includes(want)) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }); return fs.createReadStream(path.join(dir, want)).pipe(res);
   }
   if (p === '/api/setlists' || p.startsWith('/api/setlists/')) { // set lists: a text file (setlists/<name>.txt) of fingerprint ids, one per line, in playing order. Operator only.
     if (!admin || (req.method !== 'GET' && req.method !== 'PUT' && req.method !== 'DELETE') || (req.method !== 'GET' && !sameOrigin(req))) { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
