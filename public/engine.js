@@ -1256,7 +1256,7 @@
   /* Perform shows the same eleven boxes as Step II (the kit's slots), in that order. A slot with no instrument behind it is a greyed box; stems that are not a kit slot (core, nature, climax…) are hidden. */
   const KIT_BOXES = [['Chord', 'melodic'], ['Arp', 'melodic'], ['Bell', 'melodic'], ['Melody A', 'melodic'], ['Melody B', 'melodic'], ['Drum', 'rhythmic'], ['Perc 1', 'rhythmic'], ['Perc 2', 'rhythmic'], ['Bass', 'rhythmic'], ['Sub Bass', 'rhythmic'], ['Sampler', 'rhythmic']];
   function kitBoxOf(d, used, explicit) {
-    const bySlot = { chords: 'Chord', arp: 'Arp', melodyA: 'Melody A', melodyB: 'Melody B', bass: 'Bass' }, byT = { drum: 'Drum', perc1: 'Perc 1', perc2: 'Perc 2', sub: 'Sub Bass' };
+    const bySlot = { chords: 'Chord', arp: 'Arp', bell: 'Bell', melodyA: 'Melody A', melodyB: 'Melody B', bass: 'Bass' }, byT = { drum: 'Drum', perc1: 'Perc 1', perc2: 'Perc 2', sub: 'Sub Bass' };
     let n = (d.group === 'melodic' && bySlot[d.slot]) || (d.group === 'rhythmic' && byT[d.tslot]) || null;
     if (!n && !explicit) {
       if (d.synth === 'arp' || d.synth === 'marp') n = 'Arp'; else if (d.synth === 'bells') n = 'Bell'; else if (d.synth === 'mbass') n = 'Bass'; else if (d.synth === 'pulse') n = 'Drum'; else if (d.synth === 'sub') n = 'Sub Bass';
@@ -1669,7 +1669,7 @@
     const bufs = await Promise.all(seq.map(buf)); let t = c.currentTime + 0.05;
     bufs.forEach((b, i) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = 0.9; s.connect(g); g.connect(c.destination); s.start(t + i * 0.26); });
   }
-  const ROW_KEY = { 'Chord': 'chords', 'Arp': 'arp', 'Melody A': 'melodyA', 'Melody B': 'melodyB', 'Bass': 'bass', 'Sub Bass': 'sub', 'Drum': 'drum', 'Perc 1': 'perc1', 'Perc 2': 'perc2' };
+  const ROW_KEY = { 'Chord': 'chords', 'Arp': 'arp', 'Bell': 'bell', 'Melody A': 'melodyA', 'Melody B': 'melodyB', 'Bass': 'bass', 'Sub Bass': 'sub', 'Drum': 'drum', 'Perc 1': 'perc1', 'Perc 2': 'perc2' };
   async function loadKits() {
     const b = $('#kitBody'); if (!b) return;
     try { drumKits = (await (await fetch('/api/drumkits', { cache: 'no-store' })).json()).kits || []; } catch { drumKits = []; }
@@ -1703,7 +1703,7 @@
     let timer = 0;
     const apply = () => { clearTimeout(timer); timer = setTimeout(() => {
       const m = {}, t = {}; for (const [k, v] of Object.entries(mixSel)) if (v) m[k] = v; for (const [k, v] of Object.entries(tmixSel)) if (v) t[k] = v;
-      if (!picks.melodic) { const need = ['chords', 'bass', 'arp', 'melodyA', 'melodyB'], full = ((d.roles && d.roles.melodic.sets) || []).find((x) => x.ok && need.every((q) => x.stems.some((st) => st.slot === q))); picks.melodic = full ? full.id : 'melodic-synth'; } /* a set with all five melodic slots, so every row can take a voice */ if (!picks.rhythmic) picks.rhythmic = 'rhythmic-synth'; /* a kit needs a template set for each group: the synth sets when none is chosen */
+      if (!picks.melodic) { const need = ['chords', 'bass', 'arp', 'bell', 'melodyA', 'melodyB'], full = ((d.roles && d.roles.melodic.sets) || []).find((x) => x.ok && need.every((q) => x.stems.some((st) => st.slot === q))); picks.melodic = full ? full.id : 'melodic-synth'; } /* a set with all five melodic slots, so every row can take a voice */ if (!picks.rhythmic) picks.rhythmic = 'rhythmic-synth'; /* a kit needs a template set for each group: the synth sets when none is chosen */
       send({ type: 'kit', kit: picks.kit || null, melodic: picks.melodic, rhythmic: picks.rhythmic, mix: m, tmix: t, hot: true, name: 'Custom sounds' });
       toast('kit', 'work', 'Changing sounds: the music keeps playing where it can; the new sound comes in on the next bar…', 15000);
     }, 500); };

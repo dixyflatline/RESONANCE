@@ -45,6 +45,18 @@
       "style": "pulse"
     },
     {
+      "name": "Bell",
+      "role": "bells",
+      "synth": "melody",
+      "slot": "bell",
+      "bars": 8,
+      "gain": 0.55,
+      "color": "#d6c24a",
+      "voice": "bell",
+      "style": "bright",
+      "progression": "house"
+    },
+    {
       "name": "Melody A",
       "role": "lead",
       "synth": "melody",
