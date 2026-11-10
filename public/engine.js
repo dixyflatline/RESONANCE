@@ -31,8 +31,7 @@
   const varSeed = new Map(); // stem id -> its own seed after a per-instrument "New variation" (the global seed rules the rest)
   let lush = { voices: true, verb: true }; /* Lush voices / Lush reverb switches (see synth.js); saved per browser */
   try { const sv = JSON.parse(localStorage.getItem('resonance.lush') || 'null'); if (sv) lush = { voices: sv.voices !== false, verb: sv.verb !== false }; } catch {}
-  let songProg = 'ambient'; /* the built-in song progression (every instrument follows it; a loaded chart replaces it) */
-  const songChart = () => custom || ResonanceSynth.builtinChart(songProg);
+  const songChart = () => custom || ResonanceSynth.builtinChart('ambient'); /* the song's chords: the default song, or the loaded MusicXML chart. Every instrument is generated from these. */
   let custom = null; /* a chord chart loaded from MusicXML (see the Chord chart picker): replaces the built-in progression in every generated stem */
   let packTempo = null; // the pack's own BPM: recorded one-shots (the gong) are cut to it and keep their length in seconds whatever BPM is chosen
   let timeSel = { meter: '4/4', feel: 1 }; /* the Time setting: meter (4/4, 3/4, 6/8) and feel (half time 0.5, normal 1, double time 2); applied to every generated stem */
@@ -1480,8 +1479,6 @@
   });
   for (const id of ['#xmlRead', '#xmlGrain']) $(id).addEventListener('change', () => { if (xmlBuf && custom) applyChart(xmlBuf, xmlName); });
   /* the button of the source in use is lit: "Built-in progression" while the built-in one is in use (also before the engine starts, where it suggests loading a file), "Choose file…" while a chart is loaded */
-  { const sel = $('#songProg'); if (sel) { sel.innerHTML = ResonanceSynth.PROG_LIST.map(([k, nm]) => `<option value="${k}">${nm.replace(/&/g, '&amp;')}</option>`).join('');
-    sel.addEventListener('change', async () => { const prev = songProg; songProg = sel.value; if (custom) { toast('xml', 'ok', 'A chord chart is loaded: it decides the chords. “Built-in progression” switches back to this list.'); return; } if (started && !(await regenerate(cfg.tempo, 'Song progression', false))) { songProg = prev; sel.value = prev; return; } showSong(); }); } }
   const syncChartButtons = () => { $('#xmlReset').classList.toggle('lit', !custom); $('#xmlPick').classList.toggle('lit', !!custom); };
   setInterval(syncChartButtons, 300); syncChartButtons();
   $('#xmlReset').addEventListener('click', async () => {
