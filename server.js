@@ -664,7 +664,7 @@ function handleInput(msg, source, sender) {
     }
     case 'soundKitSave': { // make or change a sound kit from plain synth voices (engine / HTTP only)
       if (source === 'client') return;
-      const k = Sound.saveSoundKit(SOUNDKITS_DIR, { name: msg.name, description: msg.description, voices: msg.voices });
+      const k = msg.mix || msg.base ? Sound.saveMixKit(SOUNDKITS_DIR, { name: msg.name, description: msg.description, base: msg.base ? String(msg.base) : null, mix: Sound.cleanMix(msg.mix, Sound.scanSoundKits(SOUNDKITS_DIR)) }) : Sound.saveSoundKit(SOUNDKITS_DIR, { name: msg.name, description: msg.description, voices: msg.voices });
       if (k) log(`${source} saved sound kit "${k.name}"`);
       return;
     }

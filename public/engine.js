@@ -1652,12 +1652,7 @@
         <div class="kitvoices" id="kitVoices"></div>
         <div class="kitmix"><div class="label">Try voices — pick any recording or synth for a role; the music keeps playing and the new sound comes in on the next bar</div>
           <div class="kitgrid" id="kitMix">${slots.map((s) => `<button type="button" class="vbtn" data-mix="${esc(s.id)}" title="Find a voice for ${esc(s.name)}"><span class="label">${esc(s.name)}</span><b></b></button>`).join('')}</div>
-          <button id="kitMixReset" type="button" class="kitrm" style="margin-top:6px">Back to the kit's own voices</button></div>
-        <details class="kitedit"><summary>Make or change a kit</summary>
-          <p class="muted" style="margin:6px 0">A kit gives each role a voice. Any template can be played with any kit. Kits that use recordings are folders in <code>soundkits/</code> (see the manual).</p>
-          <div class="kitgrid" id="kitGrid">${slots.map((s) => `<label><span class="label">${esc(s.name)}</span><select data-slot="${esc(s.id)}">${s.voices.filter((v) => v.id !== 'sample').map((v) => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}</select></label>`).join('')}</div>
-          <div class="kitsave" style="margin-top:8px"><input id="skName" type="text" maxlength="60" placeholder="Kit name"><button id="skSave">Save kit</button></div>
-        </details>
+          <div class="kitsave" style="margin-top:8px"><button id="kitMixReset" type="button" class="kitrm">Back to the kit's own voices</button><input id="skName" type="text" maxlength="60" placeholder="Name this set of voices"><button id="skSave" type="button">Save kit</button></div></div>
       </section>
       <section><h3>2 · Templates — the notes</h3>
         <div class="kitpick">
@@ -1678,8 +1673,6 @@
       $('#kitMelSets').innerHTML = setsLine('melodic', $('#kitMel').value); $('#kitRhySets').innerHTML = setsLine('rhythmic', $('#kitRhy').value);
       if ($('#kitMix')) paintMix();
       const k = kitNow(); $('#kitVoices').innerHTML = k ? kitLine(k) + (k.warnings.length ? '<br>⚠ ' + esc(k.warnings.join('; ')) : '') + (k.description ? `<br><span class="muted">${esc(k.description)}</span>` : '') : '<span class="muted">Each template plays with its own sounds.</span>';
-      if (k) $('#kitGrid').querySelectorAll('select').forEach((sel) => { if ([...sel.options].some((o) => o.value === k.voices[sel.dataset.slot])) sel.value = k.voices[sel.dataset.slot]; });
-      if (k && !$('#skName').value) $('#skName').value = k.editable ? k.name : '';
     };
     const mixNow = () => { const m = {}; for (const [k, v] of Object.entries(mixSel)) if (v) m[k] = v; return m; };
     const ownName = (role) => { const k = kitNow() || sk.find((x) => x.id === d.base); return k ? ((k.voiceNames && k.voiceNames[role]) || voiceName(role, k.voices[role])) : "Template's own"; };
@@ -1715,8 +1708,8 @@
     $('#kitMel').addEventListener('change', upd); $('#kitRhy').addEventListener('change', upd); $('#kitSound').addEventListener('change', upd); upd();
     $('#skSave').addEventListener('click', () => {
       const name = $('#skName').value.trim(); if (!name) { toast('kit', 'err', 'Give the kit a name first.'); return; }
-      const voices = {}; $('#kitGrid').querySelectorAll('select').forEach((sel) => { voices[sel.dataset.slot] = sel.value; });
-      send({ type: 'soundKitSave', name, voices }); toast('kit', 'ok', `✓ Saved kit “${name}”`); setTimeout(loadKits, 600);
+      const base = (kitNow() || sk.find((x) => x.id === d.base) || {}).id || null;
+      send({ type: 'soundKitSave', name, base, mix: mixNow() }); toast('kit', 'ok', `✓ Saved kit “${name}” with the voices shown above`); setTimeout(loadKits, 700);
     });
     $('#kitBody').querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => { /* two clicks: the second one removes */
       if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Really remove?'; setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Remove'; }, 3500); return; }
