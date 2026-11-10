@@ -1628,10 +1628,7 @@
     if (t) { if (tp) { t.hidden = false; t.innerHTML = `<span>Melodic: <b>${esc(tp.melodic)}</b></span> · <span>Rhythmic: <b>${esc(tp.rhythmic)}</b></span>`; t.title = tp.custom ? 'The templates loaded with Kit · Templates' : 'The live pack plays its own stems'; } else t.hidden = true; }
   }
   let kitPendingNow = null;
-  async function loadKits() {
-    try { kitData = await (await fetch('/api/kits', { cache: 'no-store' })).json(); renderKits(); }
-    catch (e) { $('#kitBody').innerHTML = `<p class="muted">Couldn't load the kits: ${esc(e.message)}</p>`; }
-  }
+  async function loadKits() { const b = $('#kitBody'); if (b) b.innerHTML = '<p class="muted">Empty. The instrument design is being rebuilt here.</p>'; } /* Step II is an empty box for now; renderKits() below is the old kit panel and is not called */
   function renderKits() {
     const d = kitData, cur = d.current || {}, picks = cur.picks || {};
     if (!d.canKit) { $('#kitBody').innerHTML = `<p class="muted">Favorites swap the Melodic and Rhythmic groups, and the live pack has no such groups. Use a pack like “Layers” first.</p>`; return; }
