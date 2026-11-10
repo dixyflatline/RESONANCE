@@ -1260,7 +1260,7 @@
       const id = Number(row.dataset.id), def = cfg.stems.find((s) => s.id === id);
       const mini = ResonanceXY.miniButton(xyState[id], !!def.complexity);
       mini.addEventListener('click', () => sheet.open(def, xyState[id] || ResonanceXY.XY_DEFAULT, desired.has(id)));
-      if (def.group === 'melodic' || def.group === 'rhythmic') { const cv = document.createElement('canvas'); cv.className = 'xy-roll-mini'; mini.insertBefore(cv, mini.firstChild); } /* the card's window: the piano roll, with the pad's dot on top */
+      if (def.group === 'melodic' || def.group === 'rhythmic') { const cv = document.createElement('canvas'); cv.className = 'xy-roll-mini'; mini._rollcv = cv; } /* the card's window: the piano roll, with the pad's dot on top */
       row.appendChild(mini);
       if (!def.finale) { /* A / B: send this instrument into effect box A (arps, plucks) and/or B (long tones); click again to take it out */
         const wrap = document.createElement('span'); wrap.className = 'fxbtns';
@@ -1270,6 +1270,10 @@
           fx.addEventListener('click', () => { if (slots[d.key]) toggleFxSource(slots[d.key], id); }); wrap.appendChild(fx);
         }
         row.insertBefore(wrap, mini);
+      }
+      if (mini._rollcv) { /* the card's bottom row: the piano roll in its own window, and the XY pad (its dot) beside it, so the two never overlap */
+        const pr = document.createElement('div'); pr.className = 'padrow'; const win = document.createElement('div'); win.className = 'rollwin'; win.title = 'Tap to open the full pad';
+        win.appendChild(mini._rollcv); win.addEventListener('click', () => mini.click()); row.insertBefore(pr, mini); pr.append(win, mini);
       }
     });
     mountLiveRow();
