@@ -84,7 +84,7 @@
     if (tempoOverride) cfg = { ...c, tempo: tempoOverride };
     if (timeSel.meter !== '4/4' || timeSel.feel !== 1) cfg = { ...cfg, beatsPerBar: timeBpb(timeSel), tempo: tempoOverride ? cfg.tempo : Math.round(c.tempo * timeMul(timeSel)) };
     cfg.tempo = cfg.tempo;
-    $('#packName').textContent = c.pack ? c.pack.name : '–';
+    if ($('#packName')) $('#packName').textContent = c.pack ? c.pack.name : '–';
     if (packChanged) {
       for (const k of Object.keys(xyState)) delete xyState[k]; for (const k of Object.keys(keptXY)) delete keptXY[k]; // the new pack's pads start at their defaults
       if (sheet) sheet.close();
@@ -1982,7 +1982,7 @@
 
   // ---------------- Wire up ----------------
   $('#key').innerHTML = ResonanceSynth.KEYS.map((k) => `<option>${k}</option>`).join('');
-  $('#packBtn').addEventListener('click', () => { window.closeMenu && window.closeMenu(); openPacks(); });
+  if ($('#packBtn')) $('#packBtn').addEventListener('click', () => { window.closeMenu && window.closeMenu(); openPacks(); });
   $('#packsClose').addEventListener('click', closePacks);
   $('#fpBtn').addEventListener('click', () => { showTab('explore'); });
   $('#kitBtn').addEventListener('click', openKits); $('#kitsClose').addEventListener('click', closeKits); $('#kitsRescan').addEventListener('click', loadKits);

@@ -267,7 +267,7 @@
   /* Step III */
   #cfg #fps .sheet > header { display:none; }
   #fpBody .fpsave > h3, #fpBody > h3 { display:none; }
-  #cfg .fpform { flex-wrap:nowrap; } #cfg .fpform input { flex:1 1 0; min-width:0; }
+  #cfg .fpform { flex-wrap:nowrap; } #cfg .fpform input { flex:1 1 0; min-width:0; } #cfg .fpform + .fpform { margin-top:8px; }
   #fpBody .fpsave { display:grid; grid-template-columns:1fr 1fr auto; gap:8px; align-items:center; } #fpBody .fpsave .fpform { display:contents; } #fpBody .fpsave p { grid-column:1/-1; margin:0; } #cfg .fpform + .fpform { margin-top:0; } #cfg #bpmRow button { font-size:18px; } #fpSaveBtn { background:#2a4cc4 !important; border-color:#4a6be0 !important; font-weight:600; }
   #cfg .fprow { padding:11px 0; } #cfg .fprow b { font-size:14px; } #cfg .fprow button { height:28px; font-size:12px; padding:0 14px; }
   #cfg .fprow > div:last-child { display:flex; gap:8px; flex:none; }
@@ -528,10 +528,7 @@
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lushVerb" checked><span>Lush reverb</span></label>
   </div>
       </div></div><div class="cfgcol"><div class="box"><div class="bt">Step II · Kit, instruments and templates</div>
-  <section><div class="label dh">Sample pack</div>
-    <button id="packBtn" title="Browse and switch sample packs"><span class="label">Sample pack</span><b id="packName">–</b><span class="go">Browse packs…</span></button>
-    <div id="packStatus"></div>
-  </section>
+<div id="packStatus" hidden></div>
 <div id="kits">
   <div class="sheet" role="dialog" aria-label="Kit, templates and favorites">
     <header>
