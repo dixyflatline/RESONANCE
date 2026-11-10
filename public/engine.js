@@ -1675,8 +1675,9 @@
     let timer = 0;
     const apply = () => { clearTimeout(timer); timer = setTimeout(() => {
       const m = {}, t = {}; for (const [k, v] of Object.entries(mixSel)) if (v) m[k] = v; for (const [k, v] of Object.entries(tmixSel)) if (v) t[k] = v;
-      send({ type: 'kit', kit: picks.kit || null, melodic: picks.melodic || null, rhythmic: picks.rhythmic || null, mix: m, tmix: t, hot: true, name: 'Custom sounds' });
-      toast('kit', 'work', 'Changing sounds: the music keeps playing; the new sound comes in on the next bar…');
+      if (!picks.melodic) picks.melodic = 'melodic-synth'; if (!picks.rhythmic) picks.rhythmic = 'rhythmic-synth'; /* a kit needs a template set for each group: the synth sets when none is chosen */
+      send({ type: 'kit', kit: picks.kit || null, melodic: picks.melodic, rhythmic: picks.rhythmic, mix: m, tmix: t, hot: true, name: 'Custom sounds' });
+      toast('kit', 'work', 'Changing sounds: the music keeps playing where it can; the new sound comes in on the next bar…', 15000);
     }, 500); };
     b.querySelectorAll('select[data-mixslot]').forEach((el) => el.addEventListener('change', () => { if (el.value) mixSel[el.dataset.mixslot] = el.value; else delete mixSel[el.dataset.mixslot]; apply(); }));
     b.querySelectorAll('select[data-tslot]').forEach((el) => el.addEventListener('change', () => { const k = el.dataset.tslot; if (el.value && !(el.value === '' )) tmixSel[k] = el.value; else delete tmixSel[k]; apply(); }));
