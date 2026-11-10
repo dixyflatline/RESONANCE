@@ -1639,6 +1639,7 @@
     const voiceName = (slot, v) => { const s = slots.find((x) => x.id === slot), q = s && s.voices.find((x) => x.id === v); return q ? q.name : (v || '—'); };
     const kitLine = (k) => slots.map((s) => `<span class="kv"><b>${esc(s.name)}</b> ${esc((k.voiceNames && k.voiceNames[s.id]) || voiceName(s.id, k.voices[s.id]))}</span>`).join('');
     const lib = d.voiceLib || [], curMix = cur.mix || {};
+    const tmixSel = { ...(cur.tmix || {}) }, tsl = d.tslots || [], tChoice = (slot, ref) => { const t = tsl.find((x) => x.id === slot); return t && t.choices.find((c) => c.ref === ref); };
     const mixSel = { ...curMix }; /* the voice chosen for each role: "<kit id>:<slot>", "synth:<voice>" or nothing (the kit's own) */
     const opts = (role) => {
       const r = d.roles[role];
@@ -1651,7 +1652,10 @@
         <label class="kitone"><select id="kitSound"><option value="">None: the template's own sounds</option>${sk.map((k) => `<option value="${esc(k.id)}" ${picks.kit === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
         <div class="kitvoices" id="kitVoices"></div>
         <div class="kitmix"><div class="label">Try voices — pick any recording or synth for a role; the music keeps playing and the new sound comes in on the next bar</div>
-          <div class="kitgrid" id="kitMix">${slots.map((s) => `<button type="button" class="vbtn" data-mix="${esc(s.id)}" title="Find a voice for ${esc(s.name)}"><span class="label">${esc(s.name)}</span><b></b></button>`).join('')}</div>
+          <div class="label" style="margin-top:4px">Melodic · voice and notes</div>
+          <div class="kitgrid" id="kitMix">${slots.map((s) => `<button type="button" class="vbtn" data-mix="${esc(s.id)}" title="Find a voice and a template for ${esc(s.name)}"><span class="label">${esc(s.name)}</span><b></b><small></small></button>`).join('')}</div>
+          <div class="label" style="margin-top:8px">Rhythmic · template</div>
+          <div class="kitgrid" id="kitMixR">${tsl.filter((t) => t.role === 'rhythmic').map((t) => `<button type="button" class="vbtn" data-tslot="${esc(t.id)}" title="Choose the rhythm for ${esc(t.name)}"><span class="label">${esc(t.name)}</span><b></b></button>`).join('')}</div>
           <div class="kitsave" style="margin-top:8px"><button id="kitMixReset" type="button" class="kitrm">Back to the kit's own voices</button><input id="skName" type="text" maxlength="60" placeholder="Name this set of voices"><button id="skSave" type="button">Save kit</button></div></div>
       </section>
       <section><h3>2 · Templates — the notes</h3>
@@ -1674,17 +1678,23 @@
       if ($('#kitMix')) paintMix();
       const k = kitNow(); $('#kitVoices').innerHTML = k ? kitLine(k) + (k.warnings.length ? '<br>⚠ ' + esc(k.warnings.join('; ')) : '') + (k.description ? `<br><span class="muted">${esc(k.description)}</span>` : '') : '<span class="muted">Each template plays with its own sounds.</span>';
     };
+    const tmixNow = () => { const m = {}; for (const [k, v] of Object.entries(tmixSel)) if (v) m[k] = v; return m; };
     const mixNow = () => { const m = {}; for (const [k, v] of Object.entries(mixSel)) if (v) m[k] = v; return m; };
     const ownName = (role) => { const k = kitNow() || sk.find((x) => x.id === d.base); return k ? ((k.voiceNames && k.voiceNames[role]) || voiceName(role, k.voices[role])) : "Template's own"; };
     const mixName = (role, key) => { if (!key) return ownName(role); if (key.startsWith('synth:')) { const sl = slots.find((x) => x.id === role), vv = sl && sl.voices.find((x) => 'synth:' + x.id === key); return (vv ? vv.name : key.slice(6)) + ' (synth)'; } const e = lib.find((x) => x.key === key); return e ? e.name : key; };
-    const paintMix = () => $('#kitMix').querySelectorAll('.vbtn').forEach((b) => { const k = mixSel[b.dataset.mix]; b.querySelector('b').textContent = mixName(b.dataset.mix, k); b.classList.toggle('set', !!k); });
+    const tplName = (slot) => { const k = tmixSel[slot]; if (k === 'none') return 'None'; const c = k && tChoice(slot, k); return c ? c.name : (slot === 'perc1' || slot === 'perc2' ? 'None' : "Pack's own"); };
+    const paintMix = () => {
+      $('#kitMix').querySelectorAll('.vbtn').forEach((b) => { const k = mixSel[b.dataset.mix]; b.querySelector('b').textContent = mixName(b.dataset.mix, k); b.querySelector('small').textContent = tplName(b.dataset.mix); b.classList.toggle('set', !!k || !!tmixSel[b.dataset.mix]); });
+      $('#kitMixR').querySelectorAll('.vbtn').forEach((b) => { b.querySelector('b').textContent = tplName(b.dataset.tslot); b.classList.toggle('set', !!tmixSel[b.dataset.tslot]); });
+    };
     /* The voice finder: a search box and category chips over one list. Categories only help to find a sound; any voice can play any role. */
     const openFinder = (role) => {
       const slot = slots.find((x) => x.id === role), cats = d.voiceCats || [];
       const items = [{ key: '', name: ownName(role), cat: 'Kit', sub: "the kit's own voice" }, ...lib.map((v) => ({ key: v.key, name: v.name, cat: v.cat || 'Other', sub: v.kit })), ...slot.voices.filter((v) => v.id !== 'sample').map((v) => ({ key: 'synth:' + v.id, name: v.name, cat: ({ solina: 'Strings & orchestra', fmep: 'Keys', fmbell: 'Bells & mallets', fmkoto: 'Plucked & strummed', fmbass: 'Bass', odbass: 'Bass', odlead: 'Synth leads', odpluck: 'Synth leads', odpad: 'Pads & atmospheres' })[v.id] || 'Built-in synth', sub: 'no recording' }))];
       const order = [...cats, 'Built-in synth'], present = order.filter((c) => items.some((i) => i.cat === c));
       let cat = 'All', q = '';
-      const root = document.createElement('div'); root.className = 'vfind'; root.innerHTML = `<div class="vbox" role="dialog" aria-label="Find a voice for ${esc(slot.name)}"><header><b>Voice for ${esc(slot.name)}</b><input type="search" placeholder="Search ${items.length - 1} sounds…" autocomplete="off"><button type="button" class="vclose" aria-label="Close">✕</button></header><div class="vchips"></div><div class="vlist" role="listbox"></div></div>`;
+      const tchs = (tsl.find((x) => x.id === role) || { choices: [] }).choices, tplRow = tchs.length ? `<div class="vtpl"><label>Notes (template) <select>${[`<option value="">Pack's own</option>`, ...tchs.map((c) => `<option value="${esc(c.ref)}" ${c.ok ? '' : 'disabled'} ${tmixSel[role] === c.ref ? 'selected' : ''}>${esc(c.name)}${c.ok ? '' : ' — ' + esc(c.reason)}</option>`)].join('')}</select></label></div>` : '';
+      const root = document.createElement('div'); root.className = 'vfind'; root.innerHTML = `<div class="vbox" role="dialog" aria-label="Find a voice for ${esc(slot.name)}"><header><b>Voice for ${esc(slot.name)}</b><input type="search" placeholder="Search ${items.length - 1} sounds…" autocomplete="off"><button type="button" class="vclose" aria-label="Close">✕</button></header>${tplRow}<div class="vchips"></div><div class="vlist" role="listbox"></div></div>`;
       document.body.appendChild(root);
       const input = root.querySelector('input'), chips = root.querySelector('.vchips'), list = root.querySelector('.vlist');
       const shown = () => { const w = q.toLowerCase().split(/\s+/).filter(Boolean); return items.filter((i) => (cat === 'All' || i.cat === cat || i.cat === 'Kit') && w.every((t) => (i.name + ' ' + i.cat + ' ' + i.sub).toLowerCase().includes(t))); };
@@ -1695,16 +1705,29 @@
       };
       const done = () => root.remove();
       const pick = (key) => { if (key) mixSel[role] = key; else delete mixSel[role]; paintMix(); done(); applyMix(); };
+      const tsel = root.querySelector('.vtpl select'); if (tsel) tsel.addEventListener('change', () => { if (tsel.value) tmixSel[role] = tsel.value; else delete tmixSel[role]; paintMix(); applyMix(); });
       input.addEventListener('input', () => { q = input.value; paint(); });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = shown().find((i) => i.key !== '' || q === ''); if (r) pick(r.key); } });
       root.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(); } });
       root.addEventListener('click', (e) => { if (e.target === root || e.target.closest('.vclose')) { done(); return; } const c = e.target.closest('.vchip'); if (c) { cat = c.dataset.cat; paint(); input.focus(); return; } const r = e.target.closest('.vrow'); if (r) pick(r.dataset.key); });
       paint(); input.focus();
     };
+    const openTpl = (slot) => {
+      const t = tsl.find((x) => x.id === slot), perc = slot === 'perc1' || slot === 'perc2';
+      const rows = [{ ref: '', name: perc ? 'None' : "Pack's own", sub: perc ? 'leave this instrument out' : 'the template chosen below' }, ...(perc ? [{ ref: 'none', name: 'None (explicit)', sub: '', hide: true }] : []), ...t.choices.map((c) => ({ ref: c.ref, name: c.name, sub: c.set, ok: c.ok, reason: c.reason }))].filter((r) => !r.hide);
+      const root = document.createElement('div'); root.className = 'vfind';
+      root.innerHTML = `<div class="vbox" role="dialog" aria-label="Rhythm for ${esc(t.name)}"><header><b>Rhythm for ${esc(t.name)}</b><span style="flex:1"></span><button type="button" class="vclose" aria-label="Close">✕</button></header><div class="vlist" role="listbox">${rows.map((r) => `<button type="button" class="vrow${(tmixSel[slot] || (perc ? 'none' : '')) === (r.ref === '' && perc ? 'none' : r.ref) ? ' cur' : ''}" data-ref="${esc(r.ref)}" ${r.ok === false ? 'disabled' : ''} role="option"><span>${esc(r.name)}</span><small>${esc(r.ok === false ? r.reason : r.sub)}</small></button>`).join('')}</div></div>`;
+      document.body.appendChild(root);
+      const done = () => root.remove();
+      root.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(); } });
+      root.addEventListener('click', (e) => { if (e.target === root || e.target.closest('.vclose')) { done(); return; } const r = e.target.closest('.vrow'); if (!r || r.disabled) return; const ref = r.dataset.ref; if (ref === '') { if (perc) tmixSel[slot] = 'none'; else delete tmixSel[slot]; } else tmixSel[slot] = ref; paintMix(); done(); applyMix(); });
+      root.querySelector('.vrow').focus();
+    };
+    $('#kitMixR').querySelectorAll('.vbtn').forEach((b) => b.addEventListener('click', () => openTpl(b.dataset.tslot)));
     let mixTimer = 0;
-    const applyMix = () => { clearTimeout(mixTimer); mixTimer = setTimeout(() => { send({ type: 'kit', kit: $('#kitSound').value || null, melodic: $('#kitMel').value || null, rhythmic: $('#kitRhy').value || null, mix: mixNow(), hot: true, name: 'Custom sounds' }); toast('kit', 'work', 'Changing voices: the music keeps playing; the new sound comes in on the next bar…'); }, 700); };
+    const applyMix = () => { clearTimeout(mixTimer); mixTimer = setTimeout(() => { send({ type: 'kit', kit: $('#kitSound').value || null, melodic: $('#kitMel').value || null, rhythmic: $('#kitRhy').value || null, mix: mixNow(), tmix: tmixNow(), hot: true, name: 'Custom sounds' }); toast('kit', 'work', 'Changing voices: the music keeps playing; the new sound comes in on the next bar…'); }, 700); };
     $('#kitMix').querySelectorAll('.vbtn').forEach((b) => b.addEventListener('click', () => openFinder(b.dataset.mix))); paintMix();
-    $('#kitMixReset').addEventListener('click', () => { for (const k of Object.keys(mixSel)) delete mixSel[k]; paintMix(); applyMix(); });
+    $('#kitMixReset').addEventListener('click', () => { for (const k of Object.keys(mixSel)) delete mixSel[k]; for (const k of Object.keys(tmixSel)) delete tmixSel[k]; paintMix(); applyMix(); });
     $('#kitMel').addEventListener('change', upd); $('#kitRhy').addEventListener('change', upd); $('#kitSound').addEventListener('change', upd); upd();
     $('#skSave').addEventListener('click', () => {
       const name = $('#skName').value.trim(); if (!name) { toast('kit', 'err', 'Give the kit a name first.'); return; }
@@ -1716,7 +1739,7 @@
       send({ type: 'kitDelete', id: b.dataset.rm }); toast('kit', 'ok', 'Favorite removed.'); setTimeout(loadKits, 500);
     }));
     $('#kitBody').querySelectorAll('[data-kit]').forEach((b) => b.addEventListener('click', () => { send({ type: 'kit', id: b.dataset.kit }); toast('kit', 'work', 'Favorite requested: the Melodic and Rhythmic sounds are fading out…', 60000); closeKits(); }));
-    $('#kitLoad').addEventListener('click', () => { send({ type: 'kit', kit: $('#kitSound').value || null, melodic: $('#kitMel').value || null, rhythmic: $('#kitRhy').value || null, mix: mixNow(), name: 'Custom sounds' }); toast('kit', 'work', 'Requested: the Melodic and Rhythmic sounds are fading out…', 60000); closeKits(); });
+    $('#kitLoad').addEventListener('click', () => { send({ type: 'kit', kit: $('#kitSound').value || null, melodic: $('#kitMel').value || null, rhythmic: $('#kitRhy').value || null, mix: mixNow(), tmix: tmixNow(), name: 'Custom sounds' }); toast('kit', 'work', 'Requested: the Melodic and Rhythmic sounds are fading out…', 60000); closeKits(); });
     $('#kitSave').addEventListener('click', async () => {
       const name = $('#kitName').value.trim(); if (!name) { toast('kit', 'err', 'Give the favorite a name first.'); return; }
       send({ type: 'kitSave', name, micro: microNow() }); toast('kit', 'ok', `✓ Saved favorite “${name}”`); setTimeout(loadKits, 500);
