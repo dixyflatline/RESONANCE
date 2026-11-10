@@ -1255,10 +1255,10 @@
   // ---------------- UI ----------------
   /* Perform shows the same eleven boxes as Step II (the kit's slots), in that order. A slot with no instrument behind it is a greyed box; stems that are not a kit slot (core, nature, climax…) are hidden. */
   const KIT_BOXES = [['Chord', 'melodic'], ['Arp', 'melodic'], ['Bell', 'melodic'], ['Melody A', 'melodic'], ['Melody B', 'melodic'], ['Drum', 'rhythmic'], ['Perc 1', 'rhythmic'], ['Perc 2', 'rhythmic'], ['Bass', 'rhythmic'], ['Sub Bass', 'rhythmic'], ['Sampler', 'rhythmic']];
-  function kitBoxOf(d, used) {
+  function kitBoxOf(d, used, explicit) {
     const bySlot = { chords: 'Chord', arp: 'Arp', melodyA: 'Melody A', melodyB: 'Melody B', bass: 'Bass' }, byT = { drum: 'Drum', perc1: 'Perc 1', perc2: 'Perc 2', sub: 'Sub Bass' };
     let n = (d.group === 'melodic' && bySlot[d.slot]) || (d.group === 'rhythmic' && byT[d.tslot]) || null;
-    if (!n) {
+    if (!n && !explicit) {
       if (d.synth === 'arp' || d.synth === 'marp') n = 'Arp'; else if (d.synth === 'bells') n = 'Bell'; else if (d.synth === 'mbass') n = 'Bass'; else if (d.synth === 'pulse') n = 'Drum'; else if (d.synth === 'sub') n = 'Sub Bass';
       else if (d.group === 'melodic' && d.synth === 'melody') n = !used.has('Melody A') ? 'Melody A' : 'Melody B';
       else if (d.group === 'rhythmic') n = ['Drum', 'Perc 1', 'Perc 2'].find((x) => !used.has(x)) || null;
@@ -1268,7 +1268,9 @@
   function arrangeKitBoxes() {
     const used = new Map(), rows = [...document.querySelectorAll('.stemrow[data-id]')];
     document.querySelectorAll('.stemrow.slotless').forEach((r) => r.remove());
-    for (const r of rows) { const d = cfg.stems.find((q) => q.id === Number(r.dataset.id)); if (!d) continue; const n = kitBoxOf(d, used); if (n) used.set(n, r); else r.style.display = 'none'; }
+    const defOf = (r) => cfg.stems.find((q) => q.id === Number(r.dataset.id)), left = [];
+    for (const r of rows) { const d = defOf(r); if (!d) continue; const n = kitBoxOf(d, used, true); if (n) used.set(n, r); else left.push(r); } /* the stems that name their slot claim their box first (the kit's Arp beats a leftover pack arp) */
+    for (const r of left) { const n = kitBoxOf(defOf(r), used); if (n) used.set(n, r); else r.style.display = 'none'; }
     for (const [name, group] of KIT_BOXES) {
       const host = document.querySelector(`[data-host="${group}"]`); if (!host) continue;
       let r = used.get(name);
