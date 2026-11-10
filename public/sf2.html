@@ -31,6 +31,7 @@
 </main>
 <script>
 (() => {
+  const KEY = new URLSearchParams(location.search).get('key') || '', hdr = KEY ? { 'x-engine-key': KEY } : {}; /* open this page as /sf2?key=YOUR_ENGINE_KEY when the server has a key */
   const $ = (s) => document.querySelector(s), esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], noteName = (n) => NOTE[n % 12] + (Math.floor(n / 12) - 1);
   /* ---------- SF2 parser (RIFF sfbk: sdta/smpl audio, pdta presets -> instruments -> samples) ---------- */
@@ -106,7 +107,7 @@
   async function openFile(name) {
     $('#msg').hidden = false; $('#msg').textContent = 'Reading ' + name + '…'; $('#view').hidden = true; stopAll();
     try {
-      const r = await fetch('/api/sf2/' + encodeURIComponent(name), { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status);
+      const r = await fetch('/api/sf2/' + encodeURIComponent(name), { cache: 'no-store', headers: hdr }); if (!r.ok) throw new Error('HTTP ' + r.status);
       sf = parseSf2(await r.arrayBuffer()); bufCache = new Map(); loadedName = name;
     } catch (e) { $('#msg').textContent = 'Could not open ' + name + ': ' + e.message; return; }
     $('#msg').hidden = true; $('#view').hidden = false; $('#title').textContent = name.replace(/\.sf2$/i, '');
@@ -133,7 +134,7 @@
   $('#pads').addEventListener('click', (e) => { const b = e.target.closest('.pad'); if (!b) return; const r = cur.regions[Number(b.dataset.i)]; if (r) { play(r, noteOf(r)); flash(b); } });
   $('#rows').addEventListener('click', (e) => { const t = e.target.closest('tr'); if (!t) return; const r = cur.regions[Number(t.dataset.i)]; document.querySelectorAll('tr.cur').forEach((x) => x.classList.remove('cur')); t.classList.add('cur'); play(r, noteOf(r)); });
   $('#all').addEventListener('click', () => { const c = audio(); stopAll(); let t = c.currentTime + 0.05; const seen = new Set(); for (const r of cur.regions) { if (seen.has(r.sample)) continue; seen.add(r.sample); const len = Math.min(1.6, play(r, noteOf(r), t)); t += len + 0.12; if (seen.size >= 80) break; } });
-  fetch('/api/sf2', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then((d) => { files = d.files; $('#dir').textContent = d.dir; if (!files.length) { $('#msg').textContent = 'No .sf2 files in ' + d.dir + '. Set SF2_DIR when starting the server to point at another folder.'; return; } $('#msg').textContent = 'Pick a file on the left. Kit files are listed first.'; prefix = files.some((f) => prefixOf(f.name) === 'Kit') ? 'Kit' : 'All'; renderFiles(); })
+  fetch('/api/sf2', { cache: 'no-store', headers: hdr }).then((r) => { if (!r.ok) throw new Error(r.status === 401 ? 'the engine key is needed: open this page as /sf2?key=YOUR_ENGINE_KEY' : 'HTTP ' + r.status); return r.json(); }).then((d) => { files = d.files; $('#dir').textContent = d.dir; if (!files.length) { $('#msg').textContent = 'No .sf2 files in ' + d.dir + '. Set SF2_DIR when starting the server to point at another folder.'; return; } $('#msg').textContent = 'Pick a file on the left. Kit files are listed first.'; prefix = files.some((f) => prefixOf(f.name) === 'Kit') ? 'Kit' : 'All'; renderFiles(); })
     .catch((e) => { $('#msg').textContent = 'Could not list the files: ' + e.message + '. Restart the server to enable the browser.'; });
 })();
 </script></body></html>
