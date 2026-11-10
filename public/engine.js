@@ -1632,8 +1632,8 @@
   async function loadKits() {
     const b = $('#kitBody'); if (!b) return;
     b.innerHTML = `<div class="mkkit"><span>Kit: Jazz trio <em>· changed since saved</em></span><span class="dd">▾</span></div>
-      <div class="mkhead"><span class="c1">Slot</span><span class="c2">Sound (any type in any slot)</span><span class="c3">Template</span><span class="c4">Ceiling</span><span class="c5"></span></div>
-      ${MOCK_SLOTS.map(([n, s, t, c, g]) => `<div class="mkrow"><span class="c1 ${g === 'm' ? 'mel' : 'rhy'}">${esc(n)}</span><span class="c2 mkdd${s === 'Empty' ? ' dim' : ''}"><span>${esc(s)}</span><span class="dd">▾</span></span><span class="c3 mkdd tpl${s === 'Empty' ? ' dim' : ''}"><span>${esc(t)}</span><span class="dd">▾</span></span><span class="c4 mkcap${s === 'Empty' ? ' dim' : ''}">${esc(c)}</span><span class="c5"><button type="button">Sample</button><button type="button" aria-label="Remove slot" class="x">✕</button></span></div>`).join('')}
+      <div class="mkhead"><span class="c1">Slot</span><span class="c2">Sound (any type in any slot)</span><span class="c3">Template</span><span class="c5"></span></div>
+      ${MOCK_SLOTS.map(([n, s, t, c, g]) => `<div class="mkrow"><span class="c1 ${g === 'm' ? 'mel' : 'rhy'}">${esc(n)}</span><span class="c2 mkdd${s === 'Empty' ? ' dim' : ''}"><span>${esc(s)}</span><span class="dd">▾</span></span><span class="c3 mkdd tpl${s === 'Empty' ? ' dim' : ''}"><span>${esc(t)}</span><span class="dd">▾</span></span><span class="c5"><button type="button" title="Listen to the combined result of this slot">Preview</button><button type="button" aria-label="Remove slot" class="x">✕</button></span></div>`).join('')}
       <div class="mkadd"><button type="button">+ Add slot</button><span>Any sound in any slot, then its template. Slots can be named, added, removed or left empty.</span></div>`;
   }
   function renderKits() {
