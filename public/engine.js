@@ -1254,12 +1254,13 @@
 
   // ---------------- UI ----------------
   /* Perform shows the same eleven boxes as Step II (the kit's slots), in that order. A slot with no instrument behind it is a greyed box; stems that are not a kit slot (core, nature, climax…) are hidden. */
-  const KIT_BOXES = [['Chord', 'melodic'], ['Arp', 'melodic'], ['Bell', 'melodic'], ['Melody A', 'melodic'], ['Melody B', 'melodic'], ['Drum', 'rhythmic'], ['Perc 1', 'rhythmic'], ['Perc 2', 'rhythmic'], ['Bass', 'rhythmic'], ['Sub Bass', 'rhythmic'], ['Sampler', 'rhythmic']];
+  const KIT_BOXES = [['Chord', 'melodic'], ['Arp', 'melodic'], ['Bell', 'melodic'], ['Melody A', 'melodic'], ['Melody B', 'melodic'], ['Drum', 'rhythmic'], ['Perc 1', 'rhythmic'], ['Perc 2', 'rhythmic'], ['Bass', 'rhythmic'], ['Sampler', 'rhythmic']];
   function kitBoxOf(d, used, explicit) {
-    const bySlot = { chords: 'Chord', arp: 'Arp', bell: 'Bell', melodyA: 'Melody A', melodyB: 'Melody B', bass: 'Bass' }, byT = { drum: 'Drum', perc1: 'Perc 1', perc2: 'Perc 2', sub: 'Sub Bass' };
+    const bySlot = { chords: 'Chord', arp: 'Arp', bell: 'Bell', melodyA: 'Melody A', melodyB: 'Melody B', bass: 'Bass' }, byT = { drum: 'Drum', perc1: 'Perc 1', perc2: 'Perc 2' };
+    if (d.synth === 'sub') return null; /* there is no Sub Bass slot */
     let n = (d.group === 'melodic' && bySlot[d.slot]) || (d.group === 'rhythmic' && byT[d.tslot]) || null;
     if (!n && !explicit) {
-      if (d.synth === 'arp' || d.synth === 'marp') n = 'Arp'; else if (d.synth === 'bells') n = 'Bell'; else if (d.synth === 'mbass') n = 'Bass'; else if (d.synth === 'pulse') n = 'Drum'; else if (d.synth === 'sub') n = 'Sub Bass';
+      if (d.synth === 'arp' || d.synth === 'marp') n = 'Arp'; else if (d.synth === 'bells') n = 'Bell'; else if (d.synth === 'mbass') n = 'Bass'; else if (d.synth === 'pulse') n = 'Drum';
       else if (d.group === 'melodic' && d.synth === 'melody') n = !used.has('Melody A') ? 'Melody A' : 'Melody B';
       else if (d.group === 'rhythmic') n = ['Drum', 'Perc 1', 'Perc 2'].find((x) => !used.has(x)) || null;
     }
@@ -1656,7 +1657,7 @@
     if (t) { if (tp) { t.hidden = false; t.innerHTML = `<span>Melodic: <b>${esc(tp.melodic)}</b></span> · <span>Rhythmic: <b>${esc(tp.rhythmic)}</b></span>`; t.title = tp.custom ? 'The templates loaded with Kit · Templates' : 'The live pack plays its own stems'; } else t.hidden = true; }
   }
   let kitPendingNow = null;
-  const MOCK_SLOTS = [["Chord", "Warm pad", "Mixolydian", "60%", "m"], ["Arp", "Cimbalon", "Circle of 4ths", "70%", "m"], ["Bell", "Glass bells", "Pentatonic", "80%", "m"], ["Melody A", "Lotusland", "Jazz licks", "90%", "m"], ["Melody B", "303 bass", "Pentatonic", "70%", "m"], ["Drum", "Breakbeat kit", "Funk drum", "90%", "r"], ["Perc 1", "Darbuka", "Darbuka", "80%", "r"], ["Perc 2", "Congas", "Latin drum", "80%", "r"], ["Bass", "Funky bass", "Funk bass", "90%", "r"], ["Sub Bass", "Empty", "Walking bass", "80%", "r"], ["Sampler", "Rain loop 84 BPM", "Tempo-fit loop", "70%", "r"]]; /* Step II is a copy of the design mockup: nothing here is wired yet */
+  const MOCK_SLOTS = [["Chord", "Warm pad", "Mixolydian", "60%", "m"], ["Arp", "Cimbalon", "Circle of 4ths", "70%", "m"], ["Bell", "Glass bells", "Pentatonic", "80%", "m"], ["Melody A", "Lotusland", "Jazz licks", "90%", "m"], ["Melody B", "303 bass", "Pentatonic", "70%", "m"], ["Drum", "Breakbeat kit", "Funk drum", "90%", "r"], ["Perc 1", "Darbuka", "Darbuka", "80%", "r"], ["Perc 2", "Congas", "Latin drum", "80%", "r"], ["Bass", "Funky bass", "Funk bass", "90%", "r"], ["Sampler", "Rain loop 84 BPM", "Tempo-fit loop", "70%", "r"]]; /* Step II is a copy of the design mockup: nothing here is wired yet */
   let drumKits = [];
   const DRUM_SLOTS = { 'Drum': 0, 'Perc 1': 1, 'Perc 2': 2 }; /* the slots whose Sound menu lists the hip-hop drum kits (the SoundFont kits cut with tools/sf2-drumkit.js) */
   let drumCtx = null; const drumBufs = new Map();
@@ -1669,7 +1670,7 @@
     const bufs = await Promise.all(seq.map(buf)); let t = c.currentTime + 0.05;
     bufs.forEach((b, i) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = 0.9; s.connect(g); g.connect(c.destination); s.start(t + i * 0.26); });
   }
-  const ROW_KEY = { 'Chord': 'chords', 'Arp': 'arp', 'Bell': 'bell', 'Melody A': 'melodyA', 'Melody B': 'melodyB', 'Bass': 'bass', 'Sub Bass': 'sub', 'Drum': 'drum', 'Perc 1': 'perc1', 'Perc 2': 'perc2' };
+  const ROW_KEY = { 'Chord': 'chords', 'Arp': 'arp', 'Bell': 'bell', 'Melody A': 'melodyA', 'Melody B': 'melodyB', 'Bass': 'bass', 'Drum': 'drum', 'Perc 1': 'perc1', 'Perc 2': 'perc2' };
   async function loadKits() {
     const b = $('#kitBody'); if (!b) return;
     try { drumKits = (await (await fetch('/api/drumkits', { cache: 'no-store' })).json()).kits || []; } catch { drumKits = []; }
