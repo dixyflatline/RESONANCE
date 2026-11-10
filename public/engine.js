@@ -1676,17 +1676,19 @@
     const kitNow = () => sk.find((k) => k.id === $('#kitSound').value);
     const upd = () => {
       $('#kitMelSets').innerHTML = setsLine('melodic', $('#kitMel').value); $('#kitRhySets').innerHTML = setsLine('rhythmic', $('#kitRhy').value);
+      if ($('#kitMix')) paintMix();
       const k = kitNow(); $('#kitVoices').innerHTML = k ? kitLine(k) + (k.warnings.length ? '<br>⚠ ' + esc(k.warnings.join('; ')) : '') + (k.description ? `<br><span class="muted">${esc(k.description)}</span>` : '') : '<span class="muted">Each template plays with its own sounds.</span>';
       if (k) $('#kitGrid').querySelectorAll('select').forEach((sel) => { if ([...sel.options].some((o) => o.value === k.voices[sel.dataset.slot])) sel.value = k.voices[sel.dataset.slot]; });
       if (k && !$('#skName').value) $('#skName').value = k.editable ? k.name : '';
     };
     const mixNow = () => { const m = {}; for (const [k, v] of Object.entries(mixSel)) if (v) m[k] = v; return m; };
-    const mixName = (role, key) => { if (!key) return "Kit's own"; if (key.startsWith('synth:')) { const sl = slots.find((x) => x.id === role), vv = sl && sl.voices.find((x) => 'synth:' + x.id === key); return (vv ? vv.name : key.slice(6)) + ' (synth)'; } const e = lib.find((x) => x.key === key); return e ? e.name : key; };
+    const ownName = (role) => { const k = kitNow() || sk.find((x) => x.id === d.base); return k ? ((k.voiceNames && k.voiceNames[role]) || voiceName(role, k.voices[role])) : "Template's own"; };
+    const mixName = (role, key) => { if (!key) return ownName(role); if (key.startsWith('synth:')) { const sl = slots.find((x) => x.id === role), vv = sl && sl.voices.find((x) => 'synth:' + x.id === key); return (vv ? vv.name : key.slice(6)) + ' (synth)'; } const e = lib.find((x) => x.key === key); return e ? e.name : key; };
     const paintMix = () => $('#kitMix').querySelectorAll('.vbtn').forEach((b) => { const k = mixSel[b.dataset.mix]; b.querySelector('b').textContent = mixName(b.dataset.mix, k); b.classList.toggle('set', !!k); });
     /* The voice finder: a search box and category chips over one list. Categories only help to find a sound; any voice can play any role. */
     const openFinder = (role) => {
       const slot = slots.find((x) => x.id === role), cats = d.voiceCats || [];
-      const items = [{ key: '', name: "The kit's own", cat: 'Kit', sub: 'no change' }, ...lib.map((v) => ({ key: v.key, name: v.name, cat: v.cat || 'Other', sub: v.kit })), ...slot.voices.filter((v) => v.id !== 'sample').map((v) => ({ key: 'synth:' + v.id, name: v.name, cat: ({ solina: 'Strings & orchestra', fmep: 'Keys', fmbell: 'Bells & mallets', fmkoto: 'Plucked & strummed', fmbass: 'Bass', odbass: 'Bass', odlead: 'Synth leads', odpluck: 'Synth leads', odpad: 'Pads & atmospheres' })[v.id] || 'Built-in synth', sub: 'no recording' }))];
+      const items = [{ key: '', name: ownName(role), cat: 'Kit', sub: "the kit's own voice" }, ...lib.map((v) => ({ key: v.key, name: v.name, cat: v.cat || 'Other', sub: v.kit })), ...slot.voices.filter((v) => v.id !== 'sample').map((v) => ({ key: 'synth:' + v.id, name: v.name, cat: ({ solina: 'Strings & orchestra', fmep: 'Keys', fmbell: 'Bells & mallets', fmkoto: 'Plucked & strummed', fmbass: 'Bass', odbass: 'Bass', odlead: 'Synth leads', odpluck: 'Synth leads', odpad: 'Pads & atmospheres' })[v.id] || 'Built-in synth', sub: 'no recording' }))];
       const order = [...cats, 'Built-in synth'], present = order.filter((c) => items.some((i) => i.cat === c));
       let cat = 'All', q = '';
       const root = document.createElement('div'); root.className = 'vfind'; root.innerHTML = `<div class="vbox" role="dialog" aria-label="Find a voice for ${esc(slot.name)}"><header><b>Voice for ${esc(slot.name)}</b><input type="search" placeholder="Search ${items.length - 1} sounds…" autocomplete="off"><button type="button" class="vclose" aria-label="Close">✕</button></header><div class="vchips"></div><div class="vlist" role="listbox"></div></div>`;
