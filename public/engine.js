@@ -1628,7 +1628,14 @@
     if (t) { if (tp) { t.hidden = false; t.innerHTML = `<span>Melodic: <b>${esc(tp.melodic)}</b></span> · <span>Rhythmic: <b>${esc(tp.rhythmic)}</b></span>`; t.title = tp.custom ? 'The templates loaded with Kit · Templates' : 'The live pack plays its own stems'; } else t.hidden = true; }
   }
   let kitPendingNow = null;
-  async function loadKits() { const b = $('#kitBody'); if (b) b.innerHTML = '<p class="muted">Empty. The instrument design is being rebuilt here.</p>'; } /* Step II is an empty box for now; renderKits() below is the old kit panel and is not called */
+  const MOCK_SLOTS = [["Chord", "Warm pad", "Mixolydian", "60%", "m"], ["Arp", "Cimbalon", "Circle of 4ths", "70%", "m"], ["Bell", "Glass bells", "Pentatonic", "80%", "m"], ["Melody A", "Lotusland", "Jazz licks", "90%", "m"], ["Melody B", "303 bass", "Pentatonic", "70%", "m"], ["Drum", "Breakbeat kit", "Funk drum", "90%", "r"], ["Perc 1", "Darbuka", "Darbuka", "80%", "r"], ["Perc 2", "Congas", "Latin drum", "80%", "r"], ["Bass", "Funky bass", "Funk bass", "90%", "r"], ["Sub Bass", "Empty", "Walking bass", "80%", "r"], ["Sampler", "Rain loop 84 BPM", "Tempo-fit loop", "70%", "r"]]; /* Step II is a copy of the design mockup: nothing here is wired yet */
+  async function loadKits() {
+    const b = $('#kitBody'); if (!b) return;
+    b.innerHTML = `<div class="mkkit"><span>Kit: Jazz trio <em>· changed since saved</em></span><span class="dd">▾</span></div>
+      <div class="mkhead"><span class="c1">Slot</span><span class="c2">Sound (any type in any slot)</span><span class="c3">Template</span><span class="c4">Ceiling</span><span class="c5"></span></div>
+      ${MOCK_SLOTS.map(([n, s, t, c, g]) => `<div class="mkrow"><span class="c1 ${g === 'm' ? 'mel' : 'rhy'}">${esc(n)}</span><span class="c2 mkdd${s === 'Empty' ? ' dim' : ''}"><span>${esc(s)}</span><span class="dd">▾</span></span><span class="c3 mkdd tpl${s === 'Empty' ? ' dim' : ''}"><span>${esc(t)}</span><span class="dd">▾</span></span><span class="c4 mkcap${s === 'Empty' ? ' dim' : ''}">${esc(c)}</span><span class="c5"><button type="button">Sample</button><button type="button" aria-label="Remove slot" class="x">✕</button></span></div>`).join('')}
+      <div class="mkadd"><button type="button">+ Add slot</button><span>Any sound in any slot, then its template. Slots can be named, added, removed or left empty.</span></div>`;
+  }
   function renderKits() {
     const d = kitData, cur = d.current || {}, picks = cur.picks || {};
     if (!d.canKit) { $('#kitBody').innerHTML = `<p class="muted">Favorites swap the Melodic and Rhythmic groups, and the live pack has no such groups. Use a pack like “Layers” first.</p>`; return; }

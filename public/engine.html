@@ -387,7 +387,16 @@
   .cfgpage[data-page="explore"] .cfgcols { grid-template-columns:minmax(260px,320px) minmax(0,1.5fr) minmax(0,1fr); }
   .vbtn small { color:var(--muted); font-size:11px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .vbtn { min-height:56px; } #kitMixR .vbtn { min-height:46px; }
   #kitMixR.kitgrid { grid-template-columns:repeat(auto-fit, minmax(76px, 1fr)); } .vtpl { padding:6px 14px 0; font-size:12px; color:var(--muted); } .vtpl select { width:100%; margin-top:4px; }
-  #cfg #kits > .sheet > header, #cfg #kits > .sheet > footer { display:none; } #cfg #kitBody { min-height:160px; }
+  #cfg #kits > .sheet > header, #cfg #kits > .sheet > footer { display:none; }
+  #cfg #kitBody { min-height:0; gap:8px; }
+  .mkkit { display:flex; justify-content:space-between; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:#0b0e1c; font-size:var(--fs-body,12px); } .mkkit em { font-style:normal; color:var(--muted); } .dd { color:var(--muted); }
+  .mkhead, .mkrow { display:flex; gap:8px; align-items:center; } .mkhead { font-size:11px; color:var(--muted); padding:0 2px; }
+  .mkhead .c1, .mkrow .c1 { width:72px; flex:none; } .mkhead .c2, .mkhead .c3, .mkrow .c2, .mkrow .c3 { flex:1; min-width:0; } .mkhead .c4, .mkrow .c4 { width:50px; flex:none; } .mkhead .c5, .mkrow .c5 { width:86px; flex:none; display:flex; gap:4px; }
+  .mkrow .c1 { font-weight:600; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .mkrow .c1.mel { color:#e8a33d; } .mkrow .c1.rhy { color:#e0655a; }
+  .mkdd, .mkcap { box-sizing:border-box; padding:5px 10px; border:1px solid var(--line); border-radius:8px; background:#0b0e1c; font-size:var(--fs-body,12px); } .mkdd { display:flex; justify-content:space-between; } .mkdd > span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .mkdd.tpl > span:first-child { color:#9db8ff; } .mkcap { text-align:center; padding-left:0; padding-right:0; } .dim { opacity:.55; }
+  .mkrow .c5 button { flex:1 1 0; min-width:0; padding:5px 0 !important; font-size:11px; } .mkrow .c5 button.x { flex:none; width:26px; }
+  .mkrow, .mkhead { min-width:0; } .mkhead .c5, .mkrow .c5 { width:90px; box-sizing:border-box; }
+  .mkadd { display:flex; gap:8px; align-items:center; } .mkadd button { border-style:dashed; background:transparent; } .mkadd span { font-size:11px; color:var(--muted); }
   #gate { z-index:6; background:rgba(11,14,28,.97); }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
@@ -530,7 +539,7 @@
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lushVoices" checked><span>Lush voices</span></label>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lushVerb" checked><span>Lush reverb</span></label>
   </div>
-      </div></div><div class="cfgcol"><div class="box"><div class="bt">Step II · Instruments</div>
+      </div></div><div class="cfgcol"><div class="box"><div class="bt">Step II · Kit, instruments and templates<span class="bs"><button type="button">Save kit as…</button><button type="button">Delete kit</button></span></div>
 <div id="packStatus" hidden></div>
 <div id="kits">
   <div class="sheet" role="dialog" aria-label="Kit, templates and favorites">
