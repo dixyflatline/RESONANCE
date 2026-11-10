@@ -1641,13 +1641,45 @@
     const bufs = await Promise.all(seq.map(buf)); let t = c.currentTime + 0.05;
     bufs.forEach((b, i) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = 0.9; s.connect(g); g.connect(c.destination); s.start(t + i * 0.26); });
   }
+  const ROW_KEY = { 'Chord': 'chords', 'Arp': 'arp', 'Melody A': 'melodyA', 'Melody B': 'melodyB', 'Bass': 'bass', 'Sub Bass': 'sub', 'Drum': 'drum', 'Perc 1': 'perc1', 'Perc 2': 'perc2' };
   async function loadKits() {
     const b = $('#kitBody'); if (!b) return;
     try { drumKits = (await (await fetch('/api/drumkits', { cache: 'no-store' })).json()).kits || []; } catch { drumKits = []; }
+    try { kitData = await (await fetch('/api/kits', { cache: 'no-store' })).json(); } catch { kitData = null; }
+    const d = kitData || { slots: [], voiceLib: [], tslots: [], current: {} }, cur = d.current || {}, picks = cur.picks || {}, lib = d.voiceLib || [];
+    const mixSel = { ...(cur.mix || {}) }, tmixSel = { ...(cur.tmix || {}) };
+    const slotOf = (k) => (d.slots || []).find((x) => x.id === k), tslotOf = (k) => (d.tslots || []).find((x) => x.id === k);
+    const soundSel = (n, k) => {
+      const sl = slotOf(k); if (!sl) return null;
+      const synth = sl.voices.filter((v) => v.id !== 'sample').map((v) => `<option value="synth:${esc(v.id)}" ${mixSel[k] === 'synth:' + v.id ? 'selected' : ''}>${esc(v.name)} (synth)</option>`).join('');
+      const cats = [...new Set(lib.map((v) => v.cat || 'Other'))];
+      const rec = cats.map((c) => `<optgroup label="${esc(c)}">${lib.filter((v) => (v.cat || 'Other') === c).map((v) => `<option value="${esc(v.key)}" ${mixSel[k] === v.key ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</optgroup>`).join('');
+      return `<select class="c2 mkdd" data-mixslot="${esc(k)}" aria-label="Sound for ${esc(n)}"><option value="">Kit's own</option><optgroup label="Built-in synth">${synth}</optgroup>${rec}</select>`;
+    };
+    const tplSel = (n, k, fallback) => {
+      const t = tslotOf(k), perc = k === 'perc1' || k === 'perc2';
+      if (!t || !t.choices.length) return `<span class="c3 mkdd tpl dim"><span>${esc(fallback)}</span><span class="dd">▾</span></span>`;
+      const cur2 = tmixSel[k] || (perc ? 'none' : '');
+      return `<select class="c3 mkdd tpl" data-tslot="${esc(k)}" aria-label="Template for ${esc(n)}"><option value="${perc ? 'none' : ''}" ${cur2 === (perc ? 'none' : '') ? 'selected' : ''}>${perc ? 'None' : "Pack's own"}</option>${t.choices.map((c) => `<option value="${esc(c.ref)}" ${c.ok ? '' : 'disabled'} ${cur2 === c.ref ? 'selected' : ''}>${esc(c.name)}${c.ok ? '' : ' — ' + esc(c.reason)}</option>`).join('')}</select>`;
+    };
+    const rows = MOCK_SLOTS.map(([n, s, t, c, g]) => {
+      const k = ROW_KEY[n];
+      const snd = n in DRUM_SLOTS ? `<select class="c2 mkdd" data-slot="${esc(n)}" aria-label="Sound for ${esc(n)}"><option value="">Empty</option>${drumKits.map((kk, i) => `<option value="${esc(kk.id)}" ${i === DRUM_SLOTS[n] % Math.max(1, drumKits.length) ? 'selected' : ''}>${esc(kk.name)}</option>`).join('')}</select>` : (k && soundSel(n, k)) || `<span class="c2 mkdd dim"><span>${esc(s)}</span><span class="dd">▾</span></span>`;
+      const tpl = (k && tplSel(n, k, t)) || `<span class="c3 mkdd tpl dim"><span>${esc(t)}</span><span class="dd">▾</span></span>`;
+      return `<div class="mkrow"><span class="c1 ${g === 'm' ? 'mel' : 'rhy'}">${esc(n)}</span>${snd}${tpl}<span class="c5"><button type="button" data-preview="${esc(n)}" title="Listen to the combined result of this slot">Preview</button><button type="button" aria-label="Remove slot" class="x">✕</button></span></div>`;
+    }).join('');
     b.innerHTML = `<div class="mkkit"><span>Kit: Jazz trio <em>· changed since saved</em></span><span class="dd">▾</span></div>
       <div class="mkhead"><span class="c1">Slot</span><span class="c2">Sound (any type in any slot)</span><span class="c3">Template</span><span class="c5"></span></div>
-      ${MOCK_SLOTS.map(([n, s, t, c, g]) => `<div class="mkrow"><span class="c1 ${g === 'm' ? 'mel' : 'rhy'}">${esc(n)}</span>${n in DRUM_SLOTS ? `<select class="c2 mkdd" data-slot="${esc(n)}" aria-label="Sound for ${esc(n)}"><option value="">Empty</option>${drumKits.map((k, i) => `<option value="${esc(k.id)}" ${i === DRUM_SLOTS[n] % Math.max(1, drumKits.length) ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select>` : `<span class="c2 mkdd${s === 'Empty' ? ' dim' : ''}"><span>${esc(s)}</span><span class="dd">▾</span></span>`}<span class="c3 mkdd tpl${s === 'Empty' ? ' dim' : ''}"><span>${esc(t)}</span><span class="dd">▾</span></span><span class="c5"><button type="button" data-preview="${esc(n)}" title="Listen to the combined result of this slot">Preview</button><button type="button" aria-label="Remove slot" class="x">✕</button></span></div>`).join('')}
-      <div class="mkadd"><button type="button">+ Add slot</button><span>Any sound in any slot, then its template. Slots can be named, added, removed or left empty.</span></div>`;
+      ${rows}
+      <div class="mkadd"><button type="button">+ Add slot</button><span>Any sound in any slot, then its template. Changes apply to the music while it plays.</span></div>`;
+    let timer = 0;
+    const apply = () => { clearTimeout(timer); timer = setTimeout(() => {
+      const m = {}, t = {}; for (const [k, v] of Object.entries(mixSel)) if (v) m[k] = v; for (const [k, v] of Object.entries(tmixSel)) if (v) t[k] = v;
+      send({ type: 'kit', kit: picks.kit || null, melodic: picks.melodic || null, rhythmic: picks.rhythmic || null, mix: m, tmix: t, hot: true, name: 'Custom sounds' });
+      toast('kit', 'work', 'Changing sounds: the music keeps playing; the new sound comes in on the next bar…');
+    }, 500); };
+    b.querySelectorAll('select[data-mixslot]').forEach((el) => el.addEventListener('change', () => { if (el.value) mixSel[el.dataset.mixslot] = el.value; else delete mixSel[el.dataset.mixslot]; apply(); }));
+    b.querySelectorAll('select[data-tslot]').forEach((el) => el.addEventListener('change', () => { const k = el.dataset.tslot; if (el.value && !(el.value === '' )) tmixSel[k] = el.value; else delete tmixSel[k]; apply(); }));
     b.querySelectorAll('button[data-preview]').forEach((bt) => bt.addEventListener('click', () => { const n = bt.dataset.preview; if (!(n in DRUM_SLOTS)) return; const sel = b.querySelector(`select[data-slot="${n}"]`); previewDrums(drumKits.find((k) => k.id === (sel && sel.value))); }));
   }
   function renderKits() {
