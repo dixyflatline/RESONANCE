@@ -356,6 +356,15 @@
     else if (id === 'live') { const g = $('#liveGain'); if (g) { g.value = v; g.dispatchEvent(new Event('input')); } }
     else { const n = Number(id); ceil[n] = v; applyXY(n); }
   });
+  $('#mixResetCN').addEventListener('click', () => { /* every Core synth and Nature stem to full: its own volume (the pad's v) and its mixer ceiling */
+    if (!cfg) return; let n = 0;
+    for (const d of cfg.stems) {
+      if (d.group !== 'core' && d.group !== 'nature') continue;
+      const p = xyState[d.id] || { ...ResonanceXY.XY_DEFAULT }; xyState[d.id] = { x: p.x, y: p.y, v: 1 }; keptXY[d.id] = { x: p.x, y: p.y, v: 1 }; ceil[d.id] = 1;
+      applyXY(d.id); send({ type: 'xy', stem: d.id, x: p.x, y: p.y, v: 1 }); n++;
+    }
+    mixKey = ''; mixerSync(); toast('mix', 'ok', `✓ ${n} Core and Nature sounds set to full volume`);
+  });
   $('#mixGroups').addEventListener('click', (e) => { /* the button under a fader switches that instrument on or off (the same as the instrument's own button) */
     const b = e.target.closest('.ovr'); if (!b || b.disabled) return; const id = b.closest('.ms').dataset.id;
     if (id === 'live') $('#liveOn').click(); else send({ type: 'toggle', stem: Number(id) });
