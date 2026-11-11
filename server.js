@@ -96,7 +96,7 @@ function midiLibrary() {
   let mt = 0; try { mt = fs.statSync(path.join(dir, 'info.csv')).mtimeMs; } catch { return null; }
   if (midiCache && midiCache.dir === dir && midiCache.mt === mt) return midiCache;
   const rows = fs.readFileSync(path.join(dir, 'info.csv'), 'utf8').split(/\r?\n/).filter(Boolean), head = rows.shift().split(','), col = (n) => head.indexOf(n), items = [], byId = new Map();
-  for (const r of rows) { const c = r.split(','), file = c[col('midi_filename')]; if (!file || file.includes('..') || !fs.existsSync(path.join(dir, file))) continue; const it = { id: c[col('id')], drummer: c[col('drummer')], style: c[col('style')], bpm: Number(c[col('bpm')]), type: c[col('beat_type')], sig: c[col('time_signature')], dur: Number(c[col('duration')]) || 0, file }; items.push({ id: it.id, drummer: it.drummer, style: it.style, bpm: it.bpm, type: it.type, sig: it.sig, dur: it.dur }); byId.set(it.id, it); }
+  for (const r of rows) { const c = r.split(','), file = c[col('midi_filename')]; if (!file || file.includes('..') || !fs.existsSync(path.join(dir, file))) continue; const it = { id: c[col('id')], drummer: c[col('drummer')], style: c[col('style')], bpm: Number(c[col('bpm')]), type: c[col('beat_type')], sig: c[col('time_signature')], dur: Number(c[col('duration')]) || 0, file }; items.push({ id: it.id, name: path.basename(file), drummer: it.drummer, style: it.style, bpm: it.bpm, type: it.type, sig: it.sig, dur: it.dur }); byId.set(it.id, it); }
   return (midiCache = { dir, mt, items, byId });
 }
 const DRUMKITS_DIR = path.join(ROOT, 'drumkits'); // drum kits cut from SoundFonts (tools/sf2-drumkit.js): drumkits/<id>/kit.json + one WAV per pad. Git-ignored: they are your own purchased samples.
