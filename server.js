@@ -408,6 +408,39 @@ function handle(req, res) {
     if (!p.startsWith('/listening-sheet/audio/') || !/^[\w .-]+\.mp3$/i.test(want)) { res.writeHead(404); return res.end('Not found'); }
     return sendFile(res, path.join(dir, 'audio', want));
   }
+  if (p === '/groove') return sendFile(res, path.join(ROOT, 'public', 'groove.html')); // the groove maker (cuts a MIDI drum file into 4-bar grooves paired with a kit)
+  if (p === '/api/grooves' || /^\/api\/grooves\/[a-z0-9-]{1,48}$/.test(p)) { // grooves/<name>.json: a few good MIDI drum performances cut into 4-bar grooves, each saved with the kit (and pad per voice) it was made for. Operator only.
+    const GROOVES_DIR = process.env.GROOVES_DIR || path.join(ROOT, 'grooves'), writes = req.method === 'PUT' || req.method === 'DELETE';
+    if (!admin || (req.method !== 'GET' && !writes) || (writes && !sameOrigin(req))) { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
+    const name = p.startsWith('/api/grooves/') ? p.slice(13) : '', file = name && path.join(GROOVES_DIR, name + '.json');
+    if (!name) { // the list
+      if (req.method !== 'GET') { res.writeHead(405); return res.end('Method not allowed'); }
+      const out = []; let fs_ = []; try { fs_ = fs.readdirSync(GROOVES_DIR).filter((f) => /^[a-z0-9-]{1,48}\.json$/.test(f)).sort(); } catch { /* none yet */ }
+      for (const f of fs_) { try { const g = JSON.parse(fs.readFileSync(path.join(GROOVES_DIR, f), 'utf8')); out.push({ name: f.slice(0, -5), kit: g.kit && g.kit.id, kitName: g.kit && g.kit.name, source: g.source && g.source.name, style: g.source && g.source.style, bpm: g.bpm, bars: g.bars, count: (g.grooves || []).length }); } catch { /* skip a broken file */ } }
+      return json(res, { grooves: out });
+    }
+    if (req.method === 'GET') { let t; try { t = fs.readFileSync(file, 'utf8'); } catch { res.writeHead(404); return res.end('Not found'); } res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(t); }
+    if (req.method === 'DELETE') { try { fs.renameSync(file, path.join(GROOVES_DIR, '.deleted-' + name + '-' + Date.now() + '.json')); } catch { res.writeHead(404); return res.end('Not found'); } log('groove set removed: ' + name); return json(res, { ok: true }); }
+    let body = ''; req.on('data', (c) => { body += c; if (body.length > 1.5e6) req.destroy(); });
+    req.on('end', () => {
+      let g; try { g = JSON.parse(body); } catch { res.writeHead(400); return res.end('bad JSON'); }
+      const num = (x, lo, hi, d) => { x = Number(x); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; }, str = (x, n) => String(x == null ? '' : x).slice(0, n);
+      const VOICES = ['kick', 'snare', 'snareRim', 'stick', 'clap', 'hatClosed', 'hatPedal', 'hatOpen', 'tomHi', 'tomMid', 'tomLow', 'crash', 'ride', 'rideBell'];
+      if (!g || !g.kit || !/^[a-z0-9-]{1,48}$/.test(String(g.kit.id || '')) || !Array.isArray(g.grooves) || !g.grooves.length || g.grooves.length > 200) { res.writeHead(400); return res.end('needs a kit and at least one groove'); }
+      const pads = {}; for (const [v, f] of Object.entries(g.kit.pads || {})) if (VOICES.includes(v) && (f === null || (typeof f === 'string' && f.length < 120))) pads[v] = f;
+      const out = {
+        name, source: { id: str(g.source && g.source.id, 120), name: str(g.source && g.source.name, 120), style: str(g.source && g.source.style, 60), drummer: str(g.source && g.source.drummer, 40) },
+        bpm: num(g.bpm, 30, 300, 120), sig: [num(g.sig && g.sig[0], 1, 32, 4), num(g.sig && g.sig[1], 1, 32, 4)], bars: num(g.bars, 1, 16, 4), std: g.std === 'gm' ? 'gm' : 'td11', cymbals: g.cymbals !== false,
+        kit: { id: g.kit.id, name: str(g.kit.name, 80), mode: ['name', 'key', 'hand'].includes(g.kit.mode) ? g.kit.mode : 'name', pads },
+        grooves: g.grooves.map((x, i) => ({ label: str(x && x.label, 60) || 'Groove ' + (i + 1), ev: (Array.isArray(x && x.ev) ? x.ev : []).slice(0, 4000).filter((e) => Array.isArray(e) && VOICES.includes(e[1])).map((e) => [Math.round(num(e[0], 0, 64, 0) * 1000) / 1000, e[1], Math.round(num(e[2], 1, 127, 90))]) })).filter((x) => x.ev.length),
+        saved: new Date().toISOString(),
+      };
+      if (!out.grooves.length) { res.writeHead(400); return res.end('no notes in the grooves'); }
+      try { fs.mkdirSync(GROOVES_DIR, { recursive: true }); fs.writeFileSync(file, JSON.stringify(out) + '\n'); } catch (e) { res.writeHead(500); return res.end(String(e.message)); }
+      log(`groove set saved: ${name} (${out.grooves.length} grooves, kit ${out.kit.id})`); json(res, { ok: true, name, count: out.grooves.length });
+    });
+    return;
+  }
   if (p === '/midi') return sendFile(res, path.join(ROOT, 'public', 'midi.html')); // the drum MIDI browser (the files come from /api/midi, operator only)
   if (p === '/api/midi' || p.startsWith('/api/midi/')) { // the Groove MIDI Dataset in midi-library/ (info.csv + .mid files), read only. Operator only.
     if (!admin || req.method !== 'GET') { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
