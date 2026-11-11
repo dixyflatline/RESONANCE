@@ -1271,7 +1271,7 @@
     const used = new Map(), rows = [...document.querySelectorAll('.stemrow[data-id]')];
     document.querySelectorAll('.stemrow.slotless').forEach((r) => r.remove());
     const defOf = (r) => cfg.stems.find((q) => q.id === Number(r.dataset.id)), left = [];
-    for (const r of rows) { const d = defOf(r); if (!d) continue; const n = kitBoxOf(d, used, true); if (n) used.set(n, r); else left.push(r); } /* the stems that name their slot claim their box first (the kit's Arp beats a leftover pack arp) */
+    for (const r of rows) { const d = defOf(r); if (!d || d.group === 'climax') continue; /* the Gong stays where it was */ const n = kitBoxOf(d, used, true); if (n) used.set(n, r); else left.push(r); } /* the stems that name their slot claim their box first (the kit's Arp beats a leftover pack arp) */
     for (const r of left) { const n = kitBoxOf(defOf(r), used); if (n) used.set(n, r); else r.style.display = 'none'; }
     for (const [name, group] of KIT_BOXES) {
       const host = document.querySelector(`[data-host="${group}"]`); if (!host) continue;
