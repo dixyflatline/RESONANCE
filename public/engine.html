@@ -398,6 +398,7 @@
   .mkrow, .mkhead { min-width:0; } .mkhead .c5, .mkrow .c5 { width:90px; box-sizing:border-box; }
   .mkadd { display:flex; gap:8px; align-items:center; } .mkadd button { border-style:dashed; background:transparent; } .mkadd span { font-size:11px; color:var(--muted); }
   select.mkdd { appearance:none; -webkit-appearance:none; display:block; height:auto !important; padding:5px 22px 5px 10px !important; color:var(--fg); cursor:pointer; background-color:#0b0e1c !important; background-image:linear-gradient(45deg,transparent 50%,#a3abd1 50%),linear-gradient(135deg,#a3abd1 50%,transparent 50%) !important; background-size:5px 5px !important; background-position:calc(100% - 13px) 55%, calc(100% - 8px) 55% !important; background-repeat:no-repeat !important; line-height:1.25; font-size:var(--fs-body,12px); }
+  .toollink { display:inline-block; padding:8px 14px; border:1px solid var(--line); border-radius:8px; background:#0b0e1c; color:var(--accent); font:inherit; font-size:13px; text-decoration:none; cursor:pointer; } .toollink:hover { border-color:var(--accent); }
   #gate { z-index:6; background:rgba(11,14,28,.97); }
 #xmlBox{display:flex;flex-direction:column;gap:6px}#xmlBox button{padding:7px 6px;font-size:12px}#xmlInfo b{color:var(--text)}#xmlInfo .warn{color:#e8a33d}
 </style>
@@ -593,7 +594,15 @@
   <div id="srv"><span id="srvInfo">…</span><button id="restartBtn" title="Stops and starts the server (needs npm start)">Restart server</button></div>
   <a href="/rehearsal" target="_blank" rel="noopener" style="color:var(--accent);font-size:13px" title="Simulated audience and a live monitor. Works only on the machine that runs the server.">Rehearsal: simulated audience &amp; monitor ↗</a>
   </section>
-      </div></div></div></div>
+      </div></div></div>
+<div class="box" id="planTools" style="margin-top:14px"><div class="bt">Tools</div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+    <a id="toolMidi" href="/midi" target="_blank" rel="noopener" class="toollink" title="Browse and play the Groove MIDI drum performances through your drum kits">MIDI browser</a>
+    <a id="toolSf2" href="/sf2" target="_blank" rel="noopener" class="toollink" title="Browse and audition the SoundFont files and cut drum kits">SoundFont browser</a>
+    <button id="toolSamples" type="button" class="toollink" title="Open the Samples tab: sample packs and recorded sounds">Sample manager</button>
+  </div>
+  <div class="bn">The MIDI and SoundFont browsers open in a new tab; the sample manager is the Samples tab of this page.</div>
+</div></div>
 </section>
 <section id="vLicks" aria-label="Licks"><iframe id="licksFrame" title="Lick manager"></iframe></section>
 <section id="vChords" aria-label="Chords">
