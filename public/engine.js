@@ -50,7 +50,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const engineKey = new URLSearchParams(location.search).get('key') || '';
   for (const [id, href] of [['#toolMidi', '/midi'], ['#toolSf2', '/sf2']]) { const a = document.querySelector(id); if (a) a.href = href + (engineKey ? '?key=' + encodeURIComponent(engineKey) : ''); } /* the tool pages read the key from their own address */
-  { const sb = document.querySelector('#toolSamples'); if (sb) sb.addEventListener('click', () => { const t = document.querySelector('#topbar .tab[data-tab="samples"]'); if (t) t.click(); }); }
+  { const sb = document.querySelector('#toolSamples'); if (sb) sb.href = '/listening-sheet' + (engineKey ? '?key=' + encodeURIComponent(engineKey) : ''); }
   { const rl = document.querySelector('a[href="/rehearsal"]'); if (rl && engineKey) rl.href = '/rehearsal?key=' + encodeURIComponent(engineKey); } /* the rehearsal page needs the same key as this page */
 
   // ---------------- WebSocket ----------------

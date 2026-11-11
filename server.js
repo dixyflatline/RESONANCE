@@ -395,6 +395,19 @@ function handle(req, res) {
     if (!names.includes(want)) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }); return fs.createReadStream(path.join(dir, want)).pipe(res);
   }
+  if (p === '/listening-sheet' || p.startsWith('/listening-sheet/')) { // the sample listening sheet (expansion-catalog/listening-sheet in the Resonance folder): the page is operator only, its demo mp3s are plain static files
+    const dir = process.env.LISTENING_SHEET_DIR || path.join(ROOT, '..', 'Claude outputs', 'expansion-catalog', 'listening-sheet');
+    if (PUBLIC_MODE || req.method !== 'GET') { res.writeHead(PUBLIC_MODE ? 404 : 405); return res.end(PUBLIC_MODE ? 'Not found' : 'Method not allowed'); }
+    if (p === '/listening-sheet') {
+      if (!admin) { res.writeHead(401); return res.end('engine key required'); }
+      let html; try { html = fs.readFileSync(path.join(dir, 'listening-sheet.html'), 'utf8'); } catch { res.writeHead(404); return res.end('listening-sheet.html not found in ' + dir); }
+      html = html.split('"file": "audio/').join('"file": "/listening-sheet/audio/'); // so the audio loads whatever address the page was opened from
+      res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }); return res.end(html);
+    }
+    let want = ''; try { want = decodeURIComponent(p.slice('/listening-sheet/audio/'.length)); } catch { /* bad escape */ }
+    if (!p.startsWith('/listening-sheet/audio/') || !/^[\w .-]+\.mp3$/i.test(want)) { res.writeHead(404); return res.end('Not found'); }
+    return sendFile(res, path.join(dir, 'audio', want));
+  }
   if (p === '/midi') return sendFile(res, path.join(ROOT, 'public', 'midi.html')); // the drum MIDI browser (the files come from /api/midi, operator only)
   if (p === '/api/midi' || p.startsWith('/api/midi/')) { // the Groove MIDI Dataset in midi-library/ (info.csv + .mid files), read only. Operator only.
     if (!admin || req.method !== 'GET') { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
