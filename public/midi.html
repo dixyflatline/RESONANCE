@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RESONANCE · MIDI browser</title>
+<style>
+  :root { --bg:#0a0d1a; --card:#12162a; --line:#262c4a; --fg:#e8eaf6; --muted:#8f96b8; --acc:#e8a33d; }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.4 system-ui,sans-serif; padding:16px; }
+  h1 { font-size:16px; margin:0 0 4px; } p.sub { color:var(--muted); margin:0 0 12px; font-size:12px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+  select, input, button { background:#0b0e1c; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; }
+  button { cursor:pointer; } button.on { background:var(--acc); color:#111; border-color:var(--acc); }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-size:13px; } th { color:var(--muted); font-weight:500; position:sticky; top:0; background:var(--bg); }
+  tr.cur td { background:#1a2040; } .muted { color:var(--muted); } #now { margin:8px 0; min-height:20px; color:var(--acc); }
+</style></head><body>
+<h1>MIDI browser · Groove MIDI Dataset</h1>
+<p class="sub">Real drummer performances (Google Magenta, CC BY 4.0). Pick a drum kit, filter by style, press Play. “Beat” = a steady groove, “fill” = a fill or break.</p>
+<div class="bar">
+  <label>Kit <select id="kit"></select></label>
+  <label>Style <select id="style"><option value="">All</option></select></label>
+  <label>Type <select id="type"><option value="">Beat and fill</option><option value="beat">Beat</option><option value="fill">Fill</option></select></label>
+  <input id="q" type="search" placeholder="Search (e.g. samba, shuffle)">
+  <label><input id="loop" type="checkbox" checked> Loop</label>
+  <button id="stop" type="button">Stop</button>
+</div>
+<div id="now"></div>
+<div id="count" class="muted"></div>
+<table><thead><tr><th></th><th>Style</th><th>BPM</th><th>Type</th><th>Length</th><th>Drummer</th></tr></thead><tbody id="rows"></tbody></table>
+<script>
+const KEY = new URLSearchParams(location.search).get('key') || '';
+const H = KEY ? { 'x-engine-key': KEY } : {};
+const $ = (s) => document.querySelector(s);
+let items = [], kits = [], ctx = null, token = 0, curId = '';
+const bufs = new Map();
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* a small Standard MIDI File reader: -> [{ t (seconds), note, vel }] */
+function parseMidi(buf) {
+  const d = new DataView(buf); let p = 0;
+  const u32 = () => { const v = d.getUint32(p); p += 4; return v; }, u16 = () => { const v = d.getUint16(p); p += 2; return v; };
+  if (u32() !== 0x4d546864) throw new Error('not a MIDI file'); u32(); u16(); const n = u16(), div = u16();
+  const ev = [], tempos = [[0, 500000]];
+  for (let i = 0; i < n; i++) {
+    if (u32() !== 0x4d54726b) throw new Error('bad track'); const len = u32(), end = p + len; let tick = 0, run = 0;
+    const vlq = () => { let v = 0, b; do { b = d.getUint8(p++); v = (v << 7) | (b & 127); } while (b & 128); return v; };
+    while (p < end) {
+      tick += vlq(); let s = d.getUint8(p);
+      if (s === 0xff) { p++; const ty = d.getUint8(p++), l = vlq(); if (ty === 0x51 && l === 3) tempos.push([tick, (d.getUint8(p) << 16) | (d.getUint8(p + 1) << 8) | d.getUint8(p + 2)]); p += l; continue; }
+      if (s === 0xf0 || s === 0xf7) { p++; p += vlq(); continue; }
+      if (s & 128) { run = s; p++; } else s = run;
+      const hi = s & 0xf0;
+      if (hi === 0xc0 || hi === 0xd0) { p++; continue; }
+      const a = d.getUint8(p++), b = d.getUint8(p++);
+      if (hi === 0x90 && b > 0) ev.push({ tick, note: a, vel: b });
+    }
+    p = end;
+  }
+  tempos.sort((x, y) => x[0] - y[0]);
+  const sec = (tick) => { let t = 0, last = 0, us = 500000; for (const [tk, u] of tempos) { if (tk >= tick) break; t += (tk - last) * us / div / 1e6; last = tk; us = u; } return t + (tick - last) * us / div / 1e6; };
+  ev.sort((x, y) => x.tick - y.tick); return ev.map((e) => ({ t: sec(e.tick), note: e.note, vel: e.vel }));
+}
+const CLASS = (n) => n === 35 || n === 36 ? 'kick' : n === 38 || n === 40 ? 'snare' : n === 37 ? 'stick' : n === 39 ? 'clap' : n === 22 || n === 26 || n === 42 || n === 44 || n === 46 ? 'hat' : [41, 43, 45, 47, 48, 50].includes(n) ? 'tom' : [49, 55, 57, 52].includes(n) ? 'crash' : [51, 53, 59].includes(n) ? 'ride' : 'other';
+const RE = { kick: /kick|kik|\bbd\b|bass ?drum|808/i, snare: /snr|snare/i, stick: /stick|rim/i, clap: /clap/i, hat: /hat/i, tom: /tom/i, crash: /crash|cym/i, ride: /ride|cym|hat/i };
+const FALL = { stick: ['snare'], clap: ['snare'], tom: ['snare'], crash: ['hat'], ride: ['hat'], other: [], hat: [], kick: [], snare: [] };
+function padFor(kit, cls) { for (const c of [cls, ...(FALL[cls] || [])]) { const r = RE[c]; const p = r && kit.pads.find((x) => r.test(x.name)); if (p) return p; } return null; }
+async function bufOf(kit, pad) { const k = kit.id + '/' + pad.file; if (!bufs.has(k)) bufs.set(k, ctx.decodeAudioData(await (await fetch('/drumkits/' + kit.id + '/' + encodeURIComponent(pad.file))).arrayBuffer())); return bufs.get(k); }
+function stop() { token++; curId = ''; $('#now').textContent = ''; paint(); }
+async function play(it) {
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume();
+  const my = ++token, kit = kits.find((k) => k.id === $('#kit').value); curId = it.id; paint();
+  if (!kit) { $('#now').textContent = 'No drum kit found: cut one with tools/sf2-drumkit.js.'; return; }
+  $('#now').textContent = 'Loading…';
+  const evs = parseMidi(await (await fetch('/api/midi/' + encodeURIComponent(it.id), { headers: H })).arrayBuffer());
+  const need = new Map(); for (const e of evs) { const c = CLASS(e.note); if (!need.has(c)) need.set(c, padFor(kit, c)); }
+  const B = new Map(); for (const [c, pad] of need) if (pad) B.set(c, await bufOf(kit, pad));
+  if (my !== token) return;
+  const len = evs.length ? evs[evs.length - 1].t + 1.2 : 1, nm = [...need].map(([c, p]) => c + (p ? '' : ' (no pad)')).join(', ');
+  const run = () => {
+    const t0 = ctx.currentTime + 0.1;
+    for (const e of evs) { const b = B.get(CLASS(e.note)); if (!b) continue; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.value = Math.pow(e.vel / 127, 1.3) * 0.9; s.connect(g); g.connect(ctx.destination); s.start(t0 + e.t); }
+    setTimeout(() => { if (my === token && $('#loop').checked) run(); else if (my === token) stop(); }, len * 1000);
+  };
+  $('#now').textContent = `${it.style} · ${it.bpm} BPM · ${it.type} — plays: ${nm}`; run();
+}
+const shown = () => { const st = $('#style').value, ty = $('#type').value, q = $('#q').value.toLowerCase().trim(); return items.filter((i) => (!st || i.style.split('/')[0] === st) && (!ty || i.type === ty) && (!q || (i.style + ' ' + i.drummer).toLowerCase().includes(q))); };
+function paint() {
+  const r = shown(); $('#count').textContent = `${r.length} of ${items.length} performances`;
+  $('#rows').innerHTML = r.slice(0, 400).map((i) => `<tr class="${i.id === curId ? 'cur' : ''}"><td><button data-id="${esc(i.id)}" type="button" class="${i.id === curId ? 'on' : ''}">${i.id === curId ? '■' : '▶'}</button></td><td>${esc(i.style)}</td><td>${i.bpm}</td><td>${esc(i.type)}</td><td>${Math.round(i.dur)} s</td><td class="muted">${esc(i.drummer)}</td></tr>`).join('');
+}
+$('#rows').addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (!b) return; const it = items.find((x) => x.id === b.dataset.id); if (it.id === curId) stop(); else play(it).catch((err) => { $('#now').textContent = 'Error: ' + err.message; }); });
+for (const id of ['#style', '#type', '#q']) $(id).addEventListener('input', paint);
+$('#stop').addEventListener('click', stop);
+(async () => {
+  const [m, k] = await Promise.all([fetch('/api/midi', { headers: H }).then((r) => r.ok ? r.json() : Promise.reject(new Error(r.status === 401 ? 'engine key required: add ?key=… to the address' : 'MIDI library not found in midi-library/'))), fetch('/api/drumkits', { headers: H }).then((r) => r.ok ? r.json() : { kits: [] })]).catch((e) => { $('#now').textContent = e.message; return [null, null]; });
+  if (!m) return; items = m.items; kits = (k && k.kits) || [];
+  $('#kit').innerHTML = kits.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('') || '<option value="">(no drum kits)</option>';
+  const counts = {}; for (const i of items) { const s = i.style.split('/')[0]; counts[s] = (counts[s] || 0) + 1; }
+  $('#style').innerHTML = '<option value="">All</option>' + Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([s, n]) => `<option value="${esc(s)}">${esc(s)} (${n})</option>`).join('');
+  paint();
+})();
+</script></body></html>

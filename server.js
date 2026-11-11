@@ -87,6 +87,18 @@ const PACKS_DIR = path.join(ROOT, 'packs');
 const KITS_DIR = path.join(ROOT, 'kits'); // older favorites (read, and removed from here too)
 const Fingerprints = require('./lib/fingerprints').create(path.join(ROOT, 'fingerprints')); // saved performance states (docs/FINGERPRINTS.md)
 const FAV_DIR = path.join(ROOT, 'favorites'); // favorites are saved here
+/** The Groove MIDI Dataset: a folder under midi-library/ that holds info.csv (drummer, session, id, style, bpm, beat_type, time_signature, midi_filename, ..., duration). Found once and read again when the file changes. */
+let midiCache = null;
+function midiLibrary() {
+  const root = path.join(ROOT, 'midi-library'); let dir = null;
+  const look = (d, depth) => { if (dir || depth > 3) return; let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } if (ents.some((e) => e.isFile() && e.name === 'info.csv')) { dir = d; return; } for (const e of ents) if (e.isDirectory() && !e.name.startsWith('.')) look(path.join(d, e.name), depth + 1); };
+  look(root, 0); if (!dir) return null;
+  let mt = 0; try { mt = fs.statSync(path.join(dir, 'info.csv')).mtimeMs; } catch { return null; }
+  if (midiCache && midiCache.dir === dir && midiCache.mt === mt) return midiCache;
+  const rows = fs.readFileSync(path.join(dir, 'info.csv'), 'utf8').split(/\r?\n/).filter(Boolean), head = rows.shift().split(','), col = (n) => head.indexOf(n), items = [], byId = new Map();
+  for (const r of rows) { const c = r.split(','), file = c[col('midi_filename')]; if (!file || file.includes('..') || !fs.existsSync(path.join(dir, file))) continue; const it = { id: c[col('id')], drummer: c[col('drummer')], style: c[col('style')], bpm: Number(c[col('bpm')]), type: c[col('beat_type')], sig: c[col('time_signature')], dur: Number(c[col('duration')]) || 0, file }; items.push({ id: it.id, drummer: it.drummer, style: it.style, bpm: it.bpm, type: it.type, sig: it.sig, dur: it.dur }); byId.set(it.id, it); }
+  return (midiCache = { dir, mt, items, byId });
+}
 const DRUMKITS_DIR = path.join(ROOT, 'drumkits'); // drum kits cut from SoundFonts (tools/sf2-drumkit.js): drumkits/<id>/kit.json + one WAV per pad. Git-ignored: they are your own purchased samples.
 const SOUNDKITS_DIR = path.join(ROOT, 'soundkits'); // sound kits: the voice of each melodic role (lib/soundkits.js)
 
@@ -382,6 +394,15 @@ function handle(req, res) {
     let want = ''; try { want = decodeURIComponent(p.slice('/api/sf2/'.length)); } catch { /* bad escape */ }
     if (!names.includes(want)) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }); return fs.createReadStream(path.join(dir, want)).pipe(res);
+  }
+  if (p === '/midi') return sendFile(res, path.join(ROOT, 'public', 'midi.html')); // the drum MIDI browser (the files come from /api/midi, operator only)
+  if (p === '/api/midi' || p.startsWith('/api/midi/')) { // the Groove MIDI Dataset in midi-library/ (info.csv + .mid files), read only. Operator only.
+    if (!admin || req.method !== 'GET') { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
+    const lib = midiLibrary(); if (!lib) { res.writeHead(404); return res.end('Not found'); }
+    if (p === '/api/midi') return json(res, { items: lib.items });
+    let want = ''; try { want = decodeURIComponent(p.slice('/api/midi/'.length)); } catch { /* bad escape */ }
+    const it = lib.byId.get(want); if (!it) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'content-type': 'audio/midi', 'cache-control': 'no-store' }); return fs.createReadStream(path.join(lib.dir, it.file)).pipe(res);
   }
   if (p === '/api/setlists' || p.startsWith('/api/setlists/')) { // set lists: a text file (setlists/<name>.txt) of fingerprint ids, one per line, in playing order. Operator only.
     if (!admin || (req.method !== 'GET' && req.method !== 'PUT' && req.method !== 'DELETE') || (req.method !== 'GET' && !sameOrigin(req))) { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
