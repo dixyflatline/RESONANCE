@@ -17,3 +17,4 @@ fingerprints/audio/
 history/
 # drum kits cut from your own SoundFonts (tools/sf2-drumkit.js)
 drumkits/
+midi-library/
