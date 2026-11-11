@@ -21,6 +21,8 @@
   <input id="q" type="search" placeholder="Search (e.g. samba, shuffle)">
   <label><input id="loop" type="checkbox" checked> Loop</label>
   <label>Volume <input id="vol" type="range" min="0" max="1.5" step="0.01" value="0.9" style="width:110px;vertical-align:middle"> <span id="volv" class="muted">90%</span></label>
+  <label>Reverb <input id="rev" type="range" min="0" max="1" step="0.01" value="0.3" style="width:100px;vertical-align:middle"> <span id="revv" class="muted">30%</span></label>
+  <label>Room <input id="room" type="range" min="0.4" max="5" step="0.1" value="2" style="width:90px;vertical-align:middle"> <span id="roomv" class="muted">2.0 s</span></label>
   <label>Tempo <input id="bpm" type="number" min="40" max="240" step="1" placeholder="file" style="width:70px"> <span class="muted">BPM</span></label>
   <button id="bpmFile" type="button" title="Play at the tempo of the file">File tempo</button>
   <label><input id="nocym" type="checkbox" checked> Mute cymbals</label>
@@ -34,7 +36,7 @@
 const KEY = new URLSearchParams(location.search).get('key') || '';
 const H = KEY ? { 'x-engine-key': KEY } : {};
 const $ = (s) => document.querySelector(s);
-let items = [], kits = [], ctx = null, token = 0, curId = '', master = null, curItem = null;
+let items = [], kits = [], ctx = null, token = 0, curId = '', master = null, curItem = null, dry = null, wet = null, conv = null;
 const bufs = new Map();
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /* a small Standard MIDI File reader: -> { ev: [{ tick, note, vel }], div (ticks per quarter), sig [numerator, denominator], sec(tick) } */
@@ -86,11 +88,23 @@ async function bufOf(kit, pad) { const k = kit.id + '/' + pad.file; if (!bufs.ha
 let live = [];
 const silence = () => { for (const x of live) { try { x.stop(); } catch { /* already ended */ } } live = []; };
 function stop() { silence(); token++; curId = ''; $('#now').textContent = ''; paint(); }
+/* The output: master volume, then a dry path and a reverb path (a generated room: stereo noise that dies away, darker as it goes) */
+function makeIR(sec) {
+  const sr = ctx.sampleRate, n = Math.floor(sr * sec), ir = ctx.createBuffer(2, n, sr);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { const t = i / n, k = 0.55 - 0.5 * t; lp += (Math.random() * 2 - 1 - lp) * Math.max(0.06, k); d[i] = lp * Math.pow(1 - t, 3.2) * (i < sr * 0.012 ? i / (sr * 0.012) : 1); } }
+  return ir;
+}
+function setupMaster() {
+  if (master) return;
+  master = ctx.createGain(); master.gain.value = Number($('#vol').value);
+  dry = ctx.createGain(); wet = ctx.createGain(); conv = ctx.createConvolver(); conv.buffer = makeIR(Number($('#room').value));
+  master.connect(dry); dry.connect(ctx.destination); master.connect(conv); conv.connect(wet); wet.connect(ctx.destination); setRev();
+}
+function setRev() { if (!master) return; const m = Number($('#rev').value), t = ctx.currentTime; wet.gain.setTargetAtTime(m * 1.4, t, 0.03); dry.gain.setTargetAtTime(1 - m * 0.35, t, 0.03); }
 let cur = null; /* the performance that is loaded: { it, m, pieces, barT, idx } */
 async function play(it, idx) {
   ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume();
-  if (!master) { master = ctx.createGain(); master.connect(ctx.destination); master.gain.value = Number($('#vol').value); }
-  curItem = it; silence(); const my = ++token, kit = kits.find((k) => k.id === $('#kit').value); curId = it.id; paint();
+  setupMaster(); curItem = it; silence(); const my = ++token, kit = kits.find((k) => k.id === $('#kit').value); curId = it.id; paint();
   if (!kit) { $('#now').textContent = 'No drum kit found: cut one with tools/sf2-drumkit.js.'; return; }
   $('#now').textContent = 'Loading…';
   if (!cur || cur.it.id !== it.id) { const m = parseMidi(await (await fetch('/api/midi/' + encodeURIComponent(it.id), { headers: H })).arrayBuffer()), c = cutPieces(m); cur = { it, m, pieces: c.pieces, barT: c.barT, idx: 0 }; }
@@ -134,6 +148,8 @@ $('#rows').addEventListener('toggle', (e) => { const d = e.target.closest && e.t
 $('#rows').addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (!b) return; const it = items.find((x) => x.id === b.dataset.id); if (it.id === curId) stop(); else play(it, 0).catch((err) => { $('#now').textContent = 'Error: ' + err.message; }); });
 for (const id of ['#style', '#type', '#q']) $(id).addEventListener('input', paint);
 $('#stop').addEventListener('click', stop);
+$('#rev').addEventListener('input', () => { $('#revv').textContent = Math.round(Number($('#rev').value) * 100) + '%'; setRev(); });
+let roomT = 0; $('#room').addEventListener('input', () => { const v = Number($('#room').value); $('#roomv').textContent = v.toFixed(1) + ' s'; clearTimeout(roomT); roomT = setTimeout(() => { if (master) conv.buffer = makeIR(v); }, 200); });
 $('#vol').addEventListener('input', () => { const v = Number($('#vol').value); $('#volv').textContent = Math.round(v * 100) + '%'; if (master) master.gain.setTargetAtTime(v, ctx.currentTime, 0.02); });
 const retempo = () => { if (curId && curItem) play(curItem, null).catch((err) => { $('#now').textContent = 'Error: ' + err.message; }); }; /* a new tempo restarts the one that is playing */
 $('#bpm').addEventListener('change', retempo); $('#nocym').addEventListener('change', retempo);
