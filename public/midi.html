@@ -16,6 +16,7 @@
 <p class="sub">Real drummer performances (Google Magenta, CC BY 4.0). Pick a drum kit, filter by style, press Play. “Beat” = a steady groove, “fill” = a fill or break.</p>
 <div class="bar">
   <label>Kit <select id="kit"></select></label>
+  <label>MIDI map <select id="std"><option value="td11">Roland TD-11 (Groove files)</option><option value="gm">General MIDI / Yamaha XG</option></select></label>
   <label>Style <select id="style"><option value="">All</option></select></label>
   <label>Type <select id="type"><option value="">Beat and fill</option><option value="beat">Beat</option><option value="fill">Fill</option></select></label>
   <input id="q" type="search" placeholder="Search (e.g. samba, shuffle)">
@@ -29,6 +30,14 @@
   <button id="stop" type="button">Stop</button>
   <span id="pieceBox" hidden>Piece <button id="prev" type="button">◀</button> <select id="piece"></select> <button id="next" type="button">▶</button> <span id="pieceN" class="muted"></span></span>
 </div>
+<details id="mapbox"><summary>Kit mapping: which pad plays which drum voice</summary>
+  <div class="bar" style="margin:8px 0">
+    <label>This kit answers <select id="kmode"><option value="name">by pad name (auto)</option><option value="key">by General MIDI / XG key (auto)</option><option value="hand">only the pads I assign</option></select></label>
+    <button id="mapSave" type="button">Save mapping</button><button id="mapReset" type="button">Clear my choices</button><span id="mapMsg" class="muted"></span>
+  </div>
+  <table><thead><tr><th>Voice</th><th>Pad</th><th></th><th>In this piece</th></tr></thead><tbody id="mapRows"></tbody></table>
+  <p class="sub" style="margin-top:6px">The MIDI is first translated to these voices (Roland TD-11, or GM/XG), then each voice plays the pad you pick. Leave a voice on “auto” to let the kit decide.</p>
+</details>
 <div id="now"></div>
 <div id="count" class="muted"></div>
 <div id="rows"></div>
@@ -80,12 +89,32 @@ function cutPieces(m) {
   }
   return { pieces: out, barT };
 }
-const CLASS = (n) => n === 35 || n === 36 ? 'kick' : n === 38 || n === 40 ? 'snare' : n === 37 ? 'stick' : n === 39 ? 'clap' : n === 22 || n === 26 || n === 42 || n === 44 || n === 46 ? 'hat' : [41, 43, 45, 47, 48, 50].includes(n) ? 'tom' : [49, 55, 57, 52].includes(n) ? 'crash' : [51, 53, 59].includes(n) ? 'ride' : 'other';
-const RE = { kick: /kick|kik|\bbd\b|bass ?drum|808/i, snare: /snr|snare/i, stick: /stick|rim/i, clap: /clap/i, hat: /hat/i, tom: /tom/i, crash: /crash|cym/i, ride: /ride|cym|hat/i };
-const FALL = { stick: ['snare'], clap: ['snare'], tom: ['snare'], crash: ['hat'], ride: ['hat'], other: [], hat: [], kick: [], snare: [] };
-function padFor(kit, cls) { for (const c of [cls, ...(FALL[cls] || [])]) { const r = RE[c]; const p = r && kit.pads.find((x) => r.test(x.name)); if (p) return p; } return null; }
+/* ---- drum maps ----
+   Every MIDI drum standard is first translated into a small set of drum VOICES, and each kit then says which of its pads plays which voice.
+   Input standards: the Groove MIDI Dataset was recorded on a Roland TD-11 (its notes differ from General MIDI); GM and Yamaha XG share these core notes. */
+const VOICES = [['kick', 'Kick'], ['snare', 'Snare'], ['snareRim', 'Snare rim'], ['stick', 'Side stick'], ['clap', 'Clap'], ['hatClosed', 'Hi-hat closed'], ['hatPedal', 'Hi-hat pedal'], ['hatOpen', 'Hi-hat open'], ['tomHi', 'Tom high'], ['tomMid', 'Tom mid'], ['tomLow', 'Tom low'], ['crash', 'Crash'], ['ride', 'Ride'], ['rideBell', 'Ride bell']];
+const STD = {
+  td11: { name: 'Roland TD-11 (the Groove MIDI files)', notes: { 22: 'hatClosed', 26: 'hatOpen', 36: 'kick', 37: 'stick', 38: 'snare', 40: 'snareRim', 42: 'hatClosed', 43: 'tomLow', 44: 'hatPedal', 45: 'tomMid', 46: 'hatOpen', 47: 'tomMid', 48: 'tomHi', 49: 'crash', 50: 'tomHi', 51: 'ride', 52: 'crash', 53: 'rideBell', 55: 'crash', 57: 'crash', 58: 'tomLow', 59: 'ride' } },
+  gm: { name: 'General MIDI / Yamaha XG', notes: { 35: 'kick', 36: 'kick', 37: 'stick', 38: 'snare', 39: 'clap', 40: 'snareRim', 41: 'tomLow', 42: 'hatClosed', 43: 'tomLow', 44: 'hatPedal', 45: 'tomMid', 46: 'hatOpen', 47: 'tomMid', 48: 'tomHi', 49: 'crash', 50: 'tomHi', 51: 'ride', 52: 'crash', 53: 'rideBell', 55: 'crash', 57: 'crash', 59: 'ride' } },
+};
+const GMKEY = { kick: 36, snare: 38, snareRim: 40, stick: 37, clap: 39, hatClosed: 42, hatPedal: 44, hatOpen: 46, tomLow: 43, tomMid: 45, tomHi: 48, crash: 49, ride: 51, rideBell: 53 }; /* the General MIDI note of each voice: a kit built on a GM or XG layout answers on these keys */
+const RE = { kick: /kick|kik|\bbd\b|bass ?drum|808/i, snare: /snr|snare/i, snareRim: /rim|rimshot|elec/i, stick: /stick|xstick|cross/i, clap: /clap/i, hatClosed: /closed|clsd|hat/i, hatPedal: /pedal|foot/i, hatOpen: /open|opn/i, tomHi: /tom.*(hi|high|1)|(hi|high).*tom/i, tomMid: /tom.*(mid|2)|mid.*tom/i, tomLow: /tom.*(lo|low|floor|3)|(lo|low|floor).*tom/i, crash: /crash|china|splash/i, ride: /ride/i, rideBell: /ride.*bell|bell.*ride|\bbell\b/i };
+const FALL = { hatPedal: ['hatClosed'], hatOpen: ['hatClosed'], hatClosed: [], snareRim: ['snare'], stick: ['snare'], clap: ['snare'], tomHi: ['tomMid', 'tomLow'], tomMid: ['tomHi', 'tomLow'], tomLow: ['tomMid', 'tomHi'], crash: ['ride'], ride: ['crash'], rideBell: ['ride', 'crash'], kick: [], snare: [] };
+const voiceOf = (note) => STD[$('#std').value].notes[note] || null;
+const kitMode = (kit) => (kit.map && kit.map._mode) || 'name';
+function autoPad(kit, voice) { /* the pad this kit gives a voice when nothing is assigned by hand: by General MIDI / XG key, or by the pad's name */
+  const mode = kitMode(kit), hit = (v) => {
+    if (mode === 'key') { const n = GMKEY[v]; return kit.pads.find((q) => q.keyLo != null ? n >= q.keyLo && n <= q.keyHi : q.key === n) || kit.pads.find((q) => q.key === n); }
+    if (mode === 'hand') return null;
+    const re = RE[v]; let list = kit.pads.filter((q) => re && re.test(q.name));
+    if (v === 'snareRim') list = list.filter((q) => !/conga|bongo|timb|cow|tom/i.test(q.name)); if (v === 'snare') list = list.filter((q) => !RE.snareRim.test(q.name) && !RE.stick.test(q.name)); if (v === 'hatClosed') list = list.filter((q) => !RE.hatOpen.test(q.name) && !RE.hatPedal.test(q.name)); if (v === 'ride') list = list.filter((q) => !RE.rideBell.test(q.name));
+    return list[0] || null;
+  };
+  for (const v of [voice, ...(FALL[voice] || [])]) { const q = hit(v); if (q) return q; } return null;
+}
+function padFor(kit, voice) { const f = kit.map && kit.map[voice]; const q = f && kit.pads.find((x) => x.file === f); return q || autoPad(kit, voice); }
 async function bufOf(kit, pad) { const k = kit.id + '/' + pad.file; if (!bufs.has(k)) bufs.set(k, ctx.decodeAudioData(await (await fetch('/drumkits/' + kit.id + '/' + encodeURIComponent(pad.file))).arrayBuffer())); return bufs.get(k); }
-let live = [];
+let live = [], usage = {};
 const silence = () => { for (const x of live) { try { x.stop(); } catch { /* already ended */ } } live = []; };
 function stop() { silence(); token++; curId = ''; $('#now').textContent = ''; paint(); }
 /* The output: master volume, then a dry path and a reverb path (a generated room: stereo noise that dies away, darker as it goes) */
@@ -113,8 +142,9 @@ async function play(it, idx) {
   cur.idx = Math.max(0, Math.min(cur.pieces.length - 1, idx == null ? cur.idx : idx));
   const pc = cur.pieces[cur.idx], t0t = pc.from * cur.barT, t1t = (pc.from + pc.bars) * cur.barT, base = cur.m.sec(t0t), span = cur.m.sec(t1t) - base;
   const evs = cur.m.ev.filter((e) => e.tick >= t0t && e.tick < t1t).map((e) => ({ t: cur.m.sec(e.tick) - base, note: e.note, vel: e.vel }));
-  const noCym = $('#nocym').checked, use = (c) => !(noCym && (c === 'crash' || c === 'ride'));
-  const need = new Map(); for (const e of evs) { const c = CLASS(e.note); if (use(c) && !need.has(c)) need.set(c, padFor(kit, c)); }
+  usage = {}; for (const e of evs) { const v = voiceOf(e.note) || '(unmapped note ' + e.note + ')'; usage[v] = (usage[v] || 0) + 1; } paintMap();
+  const noCym = $('#nocym').checked, use = (c) => !(noCym && (c === 'crash' || c === 'ride' || c === 'rideBell'));
+  const need = new Map(); for (const e of evs) { const c = voiceOf(e.note); if (c && use(c) && !need.has(c)) need.set(c, padFor(kit, c)); }
   const B = new Map(); for (const [c, pad] of need) if (pad) B.set(c, await bufOf(kit, pad));
   if (my !== token) return;
   const target = Number($('#bpm').value), ratio = target >= 40 && target <= 240 ? it.bpm / target : 1, len = span * ratio, nm = [...need].map(([c, pd]) => c + (pd ? '' : ' (no pad)')).join(', ');
@@ -122,7 +152,7 @@ async function play(it, idx) {
   $('#pieceBox').hidden = false; $('#pieceN').textContent = `${cur.idx + 1} / ${cur.pieces.length}`;
   const run = () => {
     const t0 = ctx.currentTime + 0.1;
-    for (const e of evs) { const b = B.get(CLASS(e.note)); if (!b) continue; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.value = Math.pow(e.vel / 127, 1.3) * 0.9; s.connect(g); g.connect(master); s.start(t0 + e.t * ratio); live.push(s); }
+    for (const e of evs) { const b = B.get(voiceOf(e.note)); if (!b) continue; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.value = Math.pow(e.vel / 127, 1.3) * 0.9; s.connect(g); g.connect(master); s.start(t0 + e.t * ratio); live.push(s); }
     setTimeout(() => { if (my !== token) return; if ($('#loop').checked) run(); else if (cur.idx + 1 < cur.pieces.length) play(it, cur.idx + 1); else stop(); }, len * 1000);
   };
   $('#now').textContent = `${it.name || it.id} — ${it.style} · ${ratio === 1 ? it.bpm : Math.round(it.bpm / ratio)} BPM${ratio === 1 ? '' : ' (file: ' + it.bpm + ')'} · ${it.type}${noCym ? ' · cymbals muted' : ''} — plays: ${nm}`; run();
@@ -156,12 +186,38 @@ $('#bpm').addEventListener('change', retempo); $('#nocym').addEventListener('cha
 const go = (i) => { if (curItem) play(curItem, i).catch((err) => { $('#now').textContent = 'Error: ' + err.message; }); };
 $('#piece').addEventListener('change', () => go(Number($('#piece').value))); $('#prev').addEventListener('click', () => go(cur ? cur.idx - 1 : 0)); $('#next').addEventListener('click', () => go(cur ? cur.idx + 1 : 0));
 $('#bpmFile').addEventListener('click', () => { $('#bpm').value = ''; retempo(); });
+
+/* ---- the kit mapping panel ---- */
+const curKit = () => kits.find((k) => k.id === $('#kit').value);
+function paintMap() {
+  const kit = curKit(), box = $('#mapRows'); if (!kit) { box.innerHTML = ''; return; }
+  $('#kmode').value = kitMode(kit);
+  box.innerHTML = VOICES.map(([v, label]) => {
+    const auto = autoPad(kit, v), chosen = kit.map && kit.map[v] && kit.pads.some((x) => x.file === kit.map[v]) ? kit.map[v] : '';
+    return `<tr><td>${esc(label)}</td><td><select data-v="${v}" style="max-width:260px"><option value="">auto: ${esc(auto ? auto.name : 'none')}</option>${kit.pads.map((x) => `<option value="${esc(x.file)}" ${x.file === chosen ? 'selected' : ''}>${esc(x.name)} (${esc(x.note || x.key)})</option>`).join('')}</select></td><td><button type="button" data-hit="${v}">▶</button></td><td class="muted">${usage[v] ? usage[v] + ' hits' : ''}</td></tr>`;
+  }).join('') + (Object.keys(usage).filter((k) => k.startsWith('(')).map((k) => `<tr><td colspan="4" class="muted">${esc(k)}: ${usage[k]} hits, no voice for this note in the chosen MIDI map</td></tr>`).join(''));
+}
+$('#mapRows').addEventListener('change', (e) => { const sel = e.target.closest('select[data-v]'); const kit = curKit(); if (!sel || !kit) return; kit.map = kit.map || {}; if (sel.value) kit.map[sel.dataset.v] = sel.value; else delete kit.map[sel.dataset.v]; paintMap(); });
+$('#mapRows').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-hit]'), kit = curKit(); if (!b || !kit) return;
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); setupMaster();
+  const pad = padFor(kit, b.dataset.hit); if (!pad) { $('#mapMsg').textContent = 'No pad for this voice.'; return; }
+  const buf = await bufOf(kit, pad), s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = 0.9; s.connect(g); g.connect(master); s.start(); $('#mapMsg').textContent = pad.name;
+});
+$('#kmode').addEventListener('change', () => { const kit = curKit(); if (!kit) return; kit.map = kit.map || {}; kit.map._mode = $('#kmode').value; paintMap(); });
+$('#kit').addEventListener('change', paintMap); $('#std').addEventListener('change', () => { paintMap(); if (curId && curItem) play(curItem, null).catch(() => {}); });
+$('#mapReset').addEventListener('click', () => { const kit = curKit(); if (kit) { kit.map = {}; paintMap(); } });
+$('#mapSave').addEventListener('click', async () => {
+  const kit = curKit(); if (!kit) return; const map = {}; for (const [k, v] of Object.entries(kit.map || {})) if (k !== '_mode') map[k] = v;
+  const r = await fetch('/api/drumkits/' + encodeURIComponent(kit.id) + '/map', { method: 'PUT', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ map, mode: kitMode(kit) }) });
+  $('#mapMsg').textContent = r.ok ? 'Saved for ' + kit.name : 'Could not save (' + r.status + ')'; if (r.ok) { kit.map = (await r.json()).map; paintMap(); }
+});
 (async () => {
   const [m, k] = await Promise.all([fetch('/api/midi', { headers: H }).then((r) => r.ok ? r.json() : Promise.reject(new Error(r.status === 401 ? 'engine key required: add ?key=… to the address' : 'MIDI library not found in midi-library/'))), fetch('/api/drumkits', { headers: H }).then((r) => r.ok ? r.json() : { kits: [] })]).catch((e) => { $('#now').textContent = e.message; return [null, null]; });
   if (!m) return; items = m.items; kits = (k && k.kits) || [];
   $('#kit').innerHTML = kits.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('') || '<option value="">(no drum kits)</option>';
   const counts = {}; for (const i of items) { const s = i.style.split('/')[0]; counts[s] = (counts[s] || 0) + 1; }
   $('#style').innerHTML = '<option value="">All</option>' + Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([s, n]) => `<option value="${esc(s)}">${esc(s)} (${n})</option>`).join('');
-  paint();
+  paint(); paintMap();
 })();
 </script></body></html>

@@ -463,10 +463,27 @@ function handle(req, res) {
     const f = safeJoin(DRUMKITS_DIR, p.slice('/drumkits/'.length));
     return f ? sendFile(res, f) : (res.writeHead(403), res.end());
   }
-  if (p === '/api/drumkits') { // the drum kits in drumkits/ (name and pads), for the Sound menus of the drum slots. Operator only.
-    if (!admin || req.method !== 'GET') { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
+  if (p === '/api/drumkits' || /^\/api\/drumkits\/[a-z0-9-]{1,48}\/map$/.test(p)) { // the drum kits in drumkits/ (name, pads and the saved voice map), for the Sound menus of the drum slots and the MIDI browser. Operator only.
+    const putMap = req.method === 'PUT' && p !== '/api/drumkits';
+    if (!admin || (req.method !== 'GET' && !putMap) || (putMap && !sameOrigin(req))) { res.writeHead(PUBLIC_MODE ? 404 : (admin ? 405 : 401)); return res.end(PUBLIC_MODE ? 'Not found' : (admin ? 'Method not allowed' : 'engine key required')); }
+    const readKit = (id) => { try { return JSON.parse(fs.readFileSync(path.join(DRUMKITS_DIR, id, 'kit.json'), 'utf8')); } catch { return null; } };
+    const VOICES = ['kick', 'snare', 'snareRim', 'stick', 'clap', 'hatClosed', 'hatPedal', 'hatOpen', 'tomHi', 'tomMid', 'tomLow', 'crash', 'ride', 'rideBell']; /* the drum voices every MIDI standard is translated into */
+    if (putMap) { /* save which pad plays which voice: { map: { kick: "063-kicked.wav", ... } } -> drumkits/<id>/map.json */
+      const id = p.split('/')[3], k = readKit(id); if (!k) { res.writeHead(404); return res.end('Not found'); }
+      let body = ''; req.on('data', (c) => { body += c; if (body.length > 2e4) req.destroy(); });
+      req.on('end', () => {
+        let m; try { m = JSON.parse(body).map; } catch { m = null; }
+        const files = new Set((k.pads || []).map((x) => x.file)), out = {};
+        if (!m || typeof m !== 'object') { res.writeHead(400); return res.end('map must be an object'); }
+        for (const [v, f] of Object.entries(m)) if (VOICES.includes(v) && typeof f === 'string' && files.has(f)) out[v] = f;
+        try { const md = JSON.parse(body).mode; if (['name', 'key', 'hand'].includes(md)) out._mode = md; } catch { /* no mode */ }
+        try { fs.writeFileSync(path.join(DRUMKITS_DIR, id, 'map.json'), JSON.stringify(out, null, 2) + '\n'); } catch (e) { res.writeHead(500); return res.end(String(e.message)); }
+        log(`drum kit map saved: ${id} (${Object.keys(out).length} voices)`); json(res, { ok: true, id, map: out });
+      });
+      return;
+    }
     const kits = []; let ids = []; try { ids = fs.readdirSync(DRUMKITS_DIR).filter((d) => /^[a-z0-9-]{1,48}$/.test(d)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); } catch { /* none yet */ }
-    for (const id of ids) { try { const k = JSON.parse(fs.readFileSync(path.join(DRUMKITS_DIR, id, 'kit.json'), 'utf8')); kits.push({ id, name: String(k.name || id), pads: (k.pads || []).map((x) => ({ note: x.note, key: x.key, name: x.name, file: x.file })) }); } catch { /* not a kit folder */ } }
+    for (const id of ids) { const k = readKit(id); if (!k) continue; let map = {}; try { map = JSON.parse(fs.readFileSync(path.join(DRUMKITS_DIR, id, 'map.json'), 'utf8')); } catch { /* no map saved yet */ } kits.push({ id, name: String(k.name || id), pads: (k.pads || []).map((x) => ({ note: x.note, key: x.key, name: x.name, file: x.file })), map }); }
     return json(res, { kits });
   }
   if (p.startsWith('/soundkits/')) {
