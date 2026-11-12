@@ -113,7 +113,12 @@ function autoPad(kit, voice) { /* the pad this kit gives a voice when nothing is
   for (const v of [voice, ...(FALL[voice] || [])]) { const q = hit(v); if (q) return q; } return null;
 }
 function padFor(kit, voice) { const f = kit.map && kit.map[voice]; const q = f && kit.pads.find((x) => x.file === f); return q || autoPad(kit, voice); }
-async function bufOf(kit, pad) { const k = kit.id + '/' + pad.file; if (!bufs.has(k)) bufs.set(k, ctx.decodeAudioData(await (await fetch('/drumkits/' + kit.id + '/' + encodeURIComponent(pad.file))).arrayBuffer())); return bufs.get(k); }
+async function bufOf(kit, pad) { /* decode a pad's WAV once; say exactly what came back when it is not audio */
+  const k = kit.id + '/' + pad.file; if (bufs.has(k)) return bufs.get(k);
+  const url = '/drumkits/' + kit.id + '/' + encodeURIComponent(pad.file), r = await fetch(url, { cache: 'no-store' }), ab = await r.arrayBuffer(), head = new TextDecoder().decode(new Uint8Array(ab.slice(0, 4)));
+  if (!r.ok || head !== 'RIFF') throw new Error(`pad “${pad.name}” (${kit.id}/${pad.file}): the server answered HTTP ${r.status}, ${ab.byteLength} bytes, type ${r.headers.get('content-type')}, starting “${new TextDecoder().decode(new Uint8Array(ab.slice(0, 40))).replace(/\s+/g, ' ')}”`);
+  const p = ctx.decodeAudioData(ab).catch((e) => { bufs.delete(k); throw new Error(`pad “${pad.name}” (${kit.id}/${pad.file}, ${ab.byteLength} bytes) would not decode: ${e.message}`); }); bufs.set(k, p); return p;
+}
 let live = [], usage = {};
 const silence = () => { for (const x of live) { try { x.stop(); } catch { /* already ended */ } } live = []; };
 function stop() { silence(); token++; curId = ''; $('#now').textContent = ''; paint(); }
