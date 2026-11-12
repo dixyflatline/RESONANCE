@@ -36,9 +36,10 @@
   <button id="nextBar" type="button" title="Start at the next bar line">Next bar line</button>
   <label>Groove length <select id="glen"><option value="2">2 bars</option><option value="4" selected>4 bars</option><option value="8">8 bars</option></select></label>
 </div>
-<div class="bar"><button id="zOut" type="button" title="Zoom out">−</button><button id="zIn" type="button" title="Zoom in">+</button><button id="zFit" type="button" title="Fit the whole file">Fit all</button><button id="zGroove" type="button" title="Zoom to about two grooves">Zoom to grooves</button><span id="zv" class="muted"></span><span class="muted">Ctrl + scroll also zooms</span></div>
-<div id="rollWrap" style="overflow-x:auto;border:1px solid var(--line);border-radius:10px"><canvas id="roll" width="1400" height="300"></canvas></div>
-<p class="sub">Dim notes are cut. Gold blocks are the grooves. Click the picture to move the start; the start snaps to an eighth of a beat; zoom in for precision.</p>
+<div class="bar"><button id="zOut" type="button" title="Zoom out">−</button><button id="zIn" type="button" title="Zoom in">+</button><button id="zFit" type="button" title="Fit the whole file">Fit all</button><button id="zGroove" type="button" title="Zoom to about two grooves">Zoom to grooves</button><span id="zv" class="muted"></span><button id="resetEdits" type="button" title="Undo every instrument change made to this file">Reset instrument changes</button><span class="muted">Ctrl + scroll also zooms</span></div>
+<div style="display:flex"><div id="rowLabels" style="position:relative;width:108px;height:300px;flex:none"></div><div id="rollWrap" style="flex:1;min-width:0;overflow-x:auto;border:1px solid var(--line);border-radius:10px"><canvas id="roll" width="1400" height="300"></canvas></div></div>
+<div id="selbar" class="bar" style="margin-top:8px" hidden><span id="selN"></span><label>Move the selected hits to <select id="selTo"></select></label><button id="selMove" type="button">Move</button><button id="selClear" type="button">Clear selection</button></div>
+<p class="sub">Dim notes are cut. Gold blocks are the grooves. Click the picture to move the start (snaps to an eighth of a beat). <b>Drag an instrument name onto another one</b> to move all its notes there; <b>Shift + drag a box</b> over hits to select some of them and move just those.</p>
 <h2>2 · Pick the keepers</h2>
 <div class="bar"><label>Play <select id="mode"><option value="loop">looped</option><option value="once">one shot</option></select> <span class="muted">(only the groove you pressed, never the next one)</span></label><label><input id="cycle" type="checkbox"> Preview “new variation”: after each pass go to the next kept groove</label><button id="allOn" type="button">Keep all</button><button id="allOff" type="button">Keep none</button></div>
 <div id="now" style="min-height:20px;color:var(--acc);margin:6px 0"></div>
@@ -91,6 +92,8 @@ const GMKEY = { kick: 36, snare: 38, snareRim: 40, stick: 37, clap: 39, hatClose
 const RE = { kick: /kick|kik|\bbd\b|bass ?drum|808/i, snare: /snr|snare/i, snareRim: /rim|rimshot|elec/i, stick: /stick|xstick|cross/i, clap: /clap/i, hatClosed: /closed|clsd|hat/i, hatPedal: /pedal|foot/i, hatOpen: /open|opn/i, tomHi: /tom.*(hi|high|1)|(hi|high).*tom/i, tomMid: /tom.*(mid|2)|mid.*tom/i, tomLow: /tom.*(lo|low|floor|3)|(lo|low|floor).*tom/i, crash: /crash|china|splash/i, ride: /ride/i, rideBell: /ride.*bell|bell.*ride|\bbell\b/i };
 const FALL = { hatPedal: ['hatClosed'], hatOpen: ['hatClosed'], hatClosed: [], snareRim: ['snare'], stick: ['snare'], clap: ['snare'], tomHi: ['tomMid', 'tomLow'], tomMid: ['tomHi', 'tomLow'], tomLow: ['tomMid', 'tomHi'], crash: ['ride'], ride: ['crash'], rideBell: ['ride', 'crash'], kick: [], snare: [] };
 let over = {}; /* notes this file uses for a different drum than the standard says: { note: voice, or '' for silent } */
+let hitOver = {}, sel = new Set(), rect = null, geo = null; /* hitOver: single hits moved to another drum { event index: voice, or '' } */
+const evVoice = (e) => e.i in hitOver ? (hitOver[e.i] || null) : voiceOf(e.note);
 const voiceOf = (note) => note in over ? (over[note] || null) : STD[$('#std').value].notes[note] || null;
 const kitMode = (kit) => (kit.map && kit.map._mode) || 'name';
 function autoPad(kit, voice) { /* the pad this kit gives a voice when nothing is assigned by hand: by General MIDI / XG key, or by the pad's name */
@@ -130,7 +133,7 @@ function total() { return mid.ev.length ? beatOf(mid.ev[mid.ev.length - 1]) : 0;
 function slice() {
   const L = Number($('#glen').value) * beatsPerBar(), t = total(), out = []; let n = 0;
   for (let b = startB; b < t + 0.01; b += L) {
-    const ev = mid.ev.filter((e) => beatOf(e) >= b - 1e-6 && beatOf(e) < b + L - 1e-6).map((e) => ({ beat: beatOf(e) - b, voice: voiceOf(e.note), note: e.note, vel: e.vel })).filter((e) => e.voice);
+    const ev = mid.ev.filter((e) => beatOf(e) >= b - 1e-6 && beatOf(e) < b + L - 1e-6).map((e) => ({ beat: beatOf(e) - b, voice: evVoice(e), note: e.note, vel: e.vel })).filter((e) => e.voice);
     if (!ev.length) continue; n++;
     out.push({ n, from: b, len: L, ev, keep: ev.length >= 8 && !(b + L > t + beatsPerBar() * 0.5 && ev.length < 16) });
   }
@@ -144,15 +147,46 @@ function setZoom(z, anchor) {
   const nw = $('#roll').clientWidth; w.scrollLeft = f * nw - (anchor == null ? w.clientWidth / 2 : 0); $('#zv').textContent = Math.round(zoom * 100) + '%';
 }
 function paintRoll() {
-  const c = $('#roll'), g = c.getContext('2d'), W = c.width = c.clientWidth * (devicePixelRatio || 1), Hh = c.height = c.clientHeight * (devicePixelRatio || 1);
-  g.fillStyle = '#0b0e1c'; g.fillRect(0, 0, W, Hh);
-  const voices = VOICES.map((x) => x[0]).filter((v) => mid.ev.some((e) => voiceOf(e.note) === v)), rowH = (Hh - 22) / Math.max(1, voices.length), t = Math.max(total(), 1) + 0.5, X = (b) => 8 + b / t * (W - 16), bpb = beatsPerBar();
-  grooves.forEach((q) => { g.fillStyle = q.keep ? 'rgba(232,163,61,0.16)' : 'rgba(143,150,184,0.08)'; g.fillRect(X(q.from), 0, X(q.from + q.len) - X(q.from), Hh); g.fillStyle = q.keep ? '#e8a33d' : '#8f96b8'; g.fillRect(X(q.from), 0, 2, Hh); g.font = (11 * (devicePixelRatio || 1)) + 'px system-ui'; g.fillText(String(q.n), X(q.from) + 5, 13 * (devicePixelRatio || 1)); });
-  g.strokeStyle = '#262c4a'; g.lineWidth = 1; for (let b = 0; b <= t; b += bpb) { g.beginPath(); g.moveTo(X(b), 0); g.lineTo(X(b), Hh); g.stroke(); }
-  g.fillStyle = '#8f96b8'; g.font = (10 * (devicePixelRatio || 1)) + 'px system-ui'; voices.forEach((v, i) => g.fillText(VOICES.find((x) => x[0] === v)[1], 12, 22 + i * rowH + rowH * 0.7));
-  for (const e of mid.ev) { const v = voiceOf(e.note), i = voices.indexOf(v); if (i < 0) continue; const b = beatOf(e); g.fillStyle = b < startB - 1e-6 ? 'rgba(143,150,184,0.35)' : (useV(v) ? '#e8eaf6' : 'rgba(232,234,246,0.25)'); const h = Math.max(3, rowH * 0.5 * (0.4 + e.vel / 212)); g.fillRect(X(b) - 1, 22 + i * rowH + (rowH - h) / 2, 3, h); }
-  g.fillStyle = '#ef6a6a'; g.fillRect(X(startB) - 1, 0, 2, Hh);
+  const c = $('#roll'), dpr = devicePixelRatio || 1, w = c.clientWidth, hh = c.clientHeight; c.width = Math.round(w * dpr); c.height = Math.round(hh * dpr);
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#0b0e1c'; g.fillRect(0, 0, w, hh);
+  const voices = VOICES.map((x) => x[0]).filter((v) => mid.ev.some((e) => evVoice(e) === v)), rowH = (hh - 22) / Math.max(1, voices.length), t = Math.max(total(), 1) + 0.5, X = (b) => 8 + b / t * (w - 16), bpb = beatsPerBar();
+  geo = { voices, rowH, t, w, X };
+  grooves.forEach((q) => { g.fillStyle = q.keep ? 'rgba(232,163,61,0.16)' : 'rgba(143,150,184,0.08)'; g.fillRect(X(q.from), 0, X(q.from + q.len) - X(q.from), hh); g.fillStyle = q.keep ? '#e8a33d' : '#8f96b8'; g.fillRect(X(q.from), 0, 2, hh); g.font = '11px system-ui'; g.fillText(String(q.n), X(q.from) + 5, 13); });
+  g.strokeStyle = '#262c4a'; g.lineWidth = 1; for (let b = 0; b <= t; b += bpb) { g.beginPath(); g.moveTo(X(b), 0); g.lineTo(X(b), hh); g.stroke(); }
+  voices.forEach((v, i) => { g.strokeStyle = '#1a2040'; g.beginPath(); g.moveTo(0, 22 + i * rowH); g.lineTo(w, 22 + i * rowH); g.stroke(); });
+  for (const e of mid.ev) { const v = evVoice(e), i = voices.indexOf(v); if (i < 0) continue; const b = beatOf(e); g.fillStyle = sel.has(e.i) ? '#5fd08a' : b < startB - 1e-6 ? 'rgba(143,150,184,0.35)' : (useV(v) ? '#e8eaf6' : 'rgba(232,234,246,0.25)'); const bh = Math.max(3, rowH * 0.5 * (0.4 + e.vel / 212)); g.fillRect(X(b) - 1, 22 + i * rowH + (rowH - bh) / 2, sel.has(e.i) ? 4 : 3, bh); }
+  g.fillStyle = '#ef6a6a'; g.fillRect(X(startB) - 1, 0, 2, hh);
+  if (rect) { g.strokeStyle = '#5fd08a'; g.fillStyle = 'rgba(95,208,138,0.12)'; g.lineWidth = 1; g.fillRect(Math.min(rect.x0, rect.x1), Math.min(rect.y0, rect.y1), Math.abs(rect.x1 - rect.x0), Math.abs(rect.y1 - rect.y0)); g.strokeRect(Math.min(rect.x0, rect.x1), Math.min(rect.y0, rect.y1), Math.abs(rect.x1 - rect.x0), Math.abs(rect.y1 - rect.y0)); }
+  $('#rowLabels').innerHTML = voices.map((v, i) => `<div class="rl" draggable="true" data-v="${v}" title="Drag onto another instrument to move all its notes there" style="position:absolute;left:0;right:6px;top:${22 + i * rowH}px;height:${rowH}px;display:flex;align-items:center;padding:0 6px;font-size:12px;color:#c9cfee;background:#12162a;border:1px solid #262c4a;border-radius:6px;cursor:grab;overflow:hidden;white-space:nowrap">${esc(VOICES.find((x) => x[0] === v)[1])}</div>`).join('');
+  $('#selbar').hidden = !sel.size; $('#selN').textContent = sel.size + ' hit' + (sel.size === 1 ? '' : 's') + ' selected';
+  $('#selTo').innerHTML = VOICES.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('') + '<option value="-">silent</option>';
 }
+const OHKEY = () => 'grooveHitMap:' + (it ? it.id : '');
+function saveHits() { try { localStorage.setItem(OHKEY(), JSON.stringify(hitOver)); } catch { /* storage blocked */ } }
+function loadHits() { hitOver = {}; try { hitOver = JSON.parse(localStorage.getItem(OHKEY()) || '{}') || {}; } catch { hitOver = {}; } sel = new Set(); }
+function editDone() { saveOver(); saveHits(); stop(); redo(); paintNotes(); }
+function moveVoice(from, to) { /* every note that plays as <from> now plays as <to> */
+  if (!from || !to || from === to) return; const notes = new Set(mid.ev.map((e) => e.note));
+  for (const n of notes) if (voiceOf(n) === from) over[n] = to; for (const k of Object.keys(hitOver)) if (hitOver[k] === from) hitOver[k] = to; editDone();
+}
+let dragV = '';
+$('#rowLabels').addEventListener('dragstart', (e) => { const d = e.target.closest('.rl'); if (!d) return; dragV = d.dataset.v; e.dataTransfer.setData('text/plain', dragV); e.dataTransfer.effectAllowed = 'move'; });
+$('#rowLabels').addEventListener('dragover', (e) => { if (e.target.closest('.rl')) e.preventDefault(); });
+$('#rowLabels').addEventListener('drop', (e) => { const d = e.target.closest('.rl'); if (!d) return; e.preventDefault(); const from = dragV; dragV = ''; moveVoice(from, d.dataset.v); });
+/* shift + drag on the picture: select the hits in the box */
+let boxing = false;
+$('#roll').addEventListener('mousedown', (e) => { if (!e.shiftKey || !geo) return; e.preventDefault(); const r = e.target.getBoundingClientRect(); boxing = true; rect = { x0: e.clientX - r.left, y0: e.clientY - r.top, x1: e.clientX - r.left, y1: e.clientY - r.top }; });
+window.addEventListener('mousemove', (e) => { if (!boxing) return; const r = $('#roll').getBoundingClientRect(); rect.x1 = e.clientX - r.left; rect.y1 = e.clientY - r.top; paintRoll(); });
+window.addEventListener('mouseup', () => {
+  if (!boxing) return; boxing = false; const rc = rect; rect = null; if (!rc || !geo) { paintRoll(); return; }
+  const xa = Math.min(rc.x0, rc.x1), xb = Math.max(rc.x0, rc.x1), ya = Math.min(rc.y0, rc.y1), yb = Math.max(rc.y0, rc.y1); sel = new Set();
+  for (const e of mid.ev) { const i = geo.voices.indexOf(evVoice(e)); if (i < 0) continue; const x = geo.X(beatOf(e)), top = 22 + i * geo.rowH; if (x >= xa - 2 && x <= xb + 2 && top + geo.rowH >= ya && top <= yb) sel.add(e.i); }
+  paintRoll();
+});
+$('#selMove').onclick = () => { const to = $('#selTo').value; for (const i of sel) hitOver[i] = to === '-' ? '' : to; sel = new Set(); editDone(); };
+$('#selClear').onclick = () => { sel = new Set(); paintRoll(); };
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sel.size) { sel = new Set(); paintRoll(); } });
+$('#resetEdits').onclick = () => { over = {}; hitOver = {}; sel = new Set(); editDone(); };
 function paintRows() {
   $('#rows').innerHTML = grooves.map((q, i) => { const r = resolve(q), v = Object.entries(r).map(([k, p]) => p ? `<span class="ok">${esc(k)}</span> → ${esc(p)}` : `<span class="bad">${esc(k)} → no pad</span>`).join(' · ');
     return `<tr class="${i === playing ? 'cur' : ''}"><td style="width:40px"><button data-p="${i}" type="button" class="${i === playing ? 'on' : ''}">${i === playing ? '■' : '▶'}</button></td><td style="width:50px"><input type="checkbox" data-k="${i}" ${q.keep ? 'checked' : ''}></td><td>${q.n} <span class="muted">· beat ${Math.round(q.from * 100) / 100}</span></td><td>${q.ev.length}</td><td>${v}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">No notes after the start.</td></tr>';
@@ -196,10 +230,10 @@ $('#allOff').onclick = () => { grooves.forEach((q) => { q.keep = false; }); pain
 const setStart = (b) => { startB = Math.max(0, Math.round(b * 8) / 8); stop(); redo(); };
 $('#start').addEventListener('change', () => setStart(Number($('#start').value) || 0));
 $('#nudgeL').onclick = () => setStart(startB - 0.125); $('#nudgeR').onclick = () => setStart(startB + 0.125);
-$('#firstKick').onclick = () => { const e = mid.ev.find((x) => voiceOf(x.note) === 'kick'); if (e) setStart(beatOf(e)); };
+$('#firstKick').onclick = () => { const e = mid.ev.find((x) => evVoice(x) === 'kick'); if (e) setStart(beatOf(e)); };
 $('#nextBar').onclick = () => setStart((Math.floor(startB / beatsPerBar() + 1e-6) + 1) * beatsPerBar());
 $('#glen').addEventListener('change', () => { stop(); redo(); });
-$('#roll').addEventListener('click', (e) => { const r = e.target.getBoundingClientRect(), t = Math.max(total(), 1) + 0.5; setStart(((e.clientX - r.left) - 8) / (r.width - 16) * t); });
+$('#roll').addEventListener('click', (e) => { if (e.shiftKey) return; const r = e.target.getBoundingClientRect(), t = Math.max(total(), 1) + 0.5; setStart(((e.clientX - r.left) - 8) / (r.width - 16) * t); });
 window.addEventListener('resize', () => { setZoom(zoom); });
 $('#zIn').onclick = () => setZoom(zoom * 1.5); $('#zOut').onclick = () => setZoom(zoom / 1.5); $('#zFit').onclick = () => setZoom(1);
 $('#zGroove').onclick = () => { const t = Math.max(total(), 1) + 0.5, L = Number($('#glen').value) * beatsPerBar() * 2; setZoom(t / L); const w = $('#rollWrap'); w.scrollLeft = Math.max(0, (8 + startB / t * (w.scrollWidth - 16)) - 20); };
@@ -232,6 +266,6 @@ $('#saved').addEventListener('click', async (e) => { const b = e.target.closest(
   it = m.items.find((x) => x.id === id); if (!it) { $('#info').innerHTML = 'No file chosen. Open one with its “Cut grooves” button in the <a href="' + $('#back').href + '">MIDI browser</a>.'; return; }
   mid = parseMidi(await (await fetch('/api/midi/' + encodeURIComponent(it.id), { headers: H })).arrayBuffer());
   $('#info').innerHTML = `<b>${esc(it.name || it.id)}</b> · ${esc(it.style)} · ${it.bpm} BPM · ${mid.sig[0]}/${mid.sig[1]} · ${esc(it.drummer)} · ${mid.ev.length} hits · ${Math.round(total() / beatsPerBar())} bars`;
-  loadOver(); paintNotes(); const e0 = mid.ev[0]; startB = e0 ? Math.floor(beatOf(e0) / beatsPerBar()) * beatsPerBar() : 0; redo(); $('#zGroove').click();
+  mid.ev.forEach((e, k) => { e.i = k; }); loadOver(); loadHits(); paintNotes(); const e0 = mid.ev[0]; startB = e0 ? Math.floor(beatOf(e0) / beatsPerBar()) * beatsPerBar() : 0; redo(); $('#zGroove').click();
 })();
 </script></body></html>
