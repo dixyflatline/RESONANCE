@@ -11,6 +11,7 @@
   table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-size:13px; } th { color:var(--muted); font-weight:500; }
   tr.cur td { background:#1a2040; } .muted { color:var(--muted); } .bad { color:var(--bad); } .ok { color:var(--ok); }
   #roll { height:300px; display:block; background:#0b0e1c; cursor:crosshair; }
+  .rl:hover { border-color:var(--acc) !important; color:#fff !important; } .rl.on { background:#1d3a2b !important; border-color:var(--ok) !important; color:#fff !important; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
 </style></head><body>
 <h1>Groove maker</h1>
@@ -40,7 +41,7 @@
 <div style="display:flex"><div id="rowLabels" style="position:relative;width:108px;height:300px;flex:none"></div><div id="rollWrap" style="flex:1;min-width:0;overflow-x:auto;border:1px solid var(--line);border-radius:10px"><canvas id="roll" width="1400" height="300"></canvas></div></div>
 <div id="cymHint" class="bar" style="margin-top:8px;color:var(--acc)" hidden><span>Cymbals are muted (the “Mute cymbals” box at the top), so ride and crash notes are greyed, do not play, and are left out when you save.</span><button id="cymOn" type="button">Unmute cymbals</button></div>
 <div id="selbar" class="bar" style="margin-top:8px" hidden><span id="selN"></span><label>Move the selected hits to <select id="selTo"></select></label><button id="selMove" type="button">Move</button><button id="selClear" type="button">Clear selection</button></div>
-<p class="sub">Dim notes are cut. Gold blocks are the grooves. Click the picture to move the start (snaps to an eighth of a beat). <b>Drag an instrument name onto another one</b> to move all its notes there; <b>Shift + drag a box</b> over hits to select some of them and move just those.</p>
+<p class="sub">Dim notes are cut. Gold blocks are the grooves. Click the picture to move the start (snaps to an eighth of a beat). <b>Click an instrument name</b> to select all its hits (they turn green, and a Move bar appears), or <b>drag the name onto another one</b> to move all its notes there; <b>Shift + drag a box</b> over hits to select some of them and move just those.</p>
 <h2>2 · Pick the keepers</h2>
 <div class="bar"><label>Play <select id="mode"><option value="loop">looped</option><option value="once">one shot</option></select> <span class="muted">(only the groove you pressed, never the next one)</span></label><label><input id="cycle" type="checkbox"> Preview “new variation”: after each pass go to the next kept groove</label><button id="allOn" type="button">Keep all</button><button id="allOff" type="button">Keep none</button></div>
 <div id="now" style="min-height:20px;color:var(--acc);margin:6px 0"></div>
@@ -163,7 +164,7 @@ function paintRoll() {
   for (const e of mid.ev) { const v = evVoice(e), i = voices.indexOf(v); if (i < 0) continue; const b = beatOf(e); g.fillStyle = sel.has(e.i) ? '#5fd08a' : b < startB - 1e-6 ? 'rgba(143,150,184,0.35)' : (useV(v) ? '#e8eaf6' : 'rgba(232,234,246,0.25)'); const bh = Math.max(3, rowH * 0.5 * (0.4 + e.vel / 212)); g.fillRect(X(b) - 1, 22 + i * rowH + (rowH - bh) / 2, sel.has(e.i) ? 4 : 3, bh); }
   g.fillStyle = '#ef6a6a'; g.fillRect(X(startB) - 1, 0, 2, hh);
   if (rect) { g.strokeStyle = '#5fd08a'; g.fillStyle = 'rgba(95,208,138,0.12)'; g.lineWidth = 1; g.fillRect(Math.min(rect.x0, rect.x1), Math.min(rect.y0, rect.y1), Math.abs(rect.x1 - rect.x0), Math.abs(rect.y1 - rect.y0)); g.strokeRect(Math.min(rect.x0, rect.x1), Math.min(rect.y0, rect.y1), Math.abs(rect.x1 - rect.x0), Math.abs(rect.y1 - rect.y0)); }
-  $('#rowLabels').innerHTML = voices.map((v, i) => `<div class="rl" draggable="true" data-v="${v}" title="Drag onto another instrument to move all its notes there" style="position:absolute;left:0;right:6px;top:${22 + i * rowH}px;height:${rowH}px;display:flex;align-items:center;padding:0 6px;font-size:12px;color:#c9cfee;background:#12162a;border:1px solid #262c4a;border-radius:6px;cursor:grab;overflow:hidden;white-space:nowrap">${esc(VOICES.find((x) => x[0] === v)[1])}${useV(v) ? '' : ' · muted'}</div>`).join('');
+  $('#rowLabels').innerHTML = voices.map((v, i) => `<div class="rl ${mid.ev.filter((x) => evVoice(x) === v).every((x) => sel.has(x.i)) && sel.size ? 'on' : ''}" draggable="true" data-v="${v}" title="Click to select all its hits; drag onto another instrument to move them there" style="position:absolute;left:0;right:6px;top:${22 + i * rowH}px;height:${rowH}px;display:flex;align-items:center;padding:0 6px;font-size:12px;color:#c9cfee;background:#12162a;border:1px solid #262c4a;border-radius:6px;cursor:grab;overflow:hidden;white-space:nowrap">${esc(VOICES.find((x) => x[0] === v)[1])}${useV(v) ? '' : ' · muted'}</div>`).join('');
   $('#cymHint').hidden = !voices.some((v) => !useV(v));
   $('#selbar').hidden = !sel.size; $('#selN').textContent = sel.size + ' hit' + (sel.size === 1 ? '' : 's') + ' selected';
   $('#selTo').innerHTML = VOICES.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('') + '<option value="-">silent</option>';
@@ -176,6 +177,7 @@ function moveVoice(from, to) { /* every note that plays as <from> now plays as <
   if (!from || !to || from === to) return; const notes = new Set(mid.ev.map((e) => e.note));
   for (const n of notes) if (voiceOf(n) === from) over[n] = to; for (const k of Object.keys(hitOver)) if (hitOver[k] === from) hitOver[k] = to; editDone();
 }
+$('#rowLabels').addEventListener('click', (e) => { const d = e.target.closest('.rl'); if (!d) return; const v = d.dataset.v, mine = mid.ev.filter((x) => evVoice(x) === v).map((x) => x.i), all = mine.length && mine.every((i) => sel.has(i)); sel = new Set(all ? [] : mine); paintRoll(); });
 let dragV = '';
 $('#rowLabels').addEventListener('dragstart', (e) => { const d = e.target.closest('.rl'); if (!d) return; dragV = d.dataset.v; e.dataTransfer.setData('text/plain', dragV); e.dataTransfer.effectAllowed = 'move'; });
 $('#rowLabels').addEventListener('dragover', (e) => { if (e.target.closest('.rl')) e.preventDefault(); });
