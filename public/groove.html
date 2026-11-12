@@ -110,7 +110,7 @@ function makeIR(sec) {
 function setupMaster() {
   if (master) return;
   master = ctx.createGain(); master.gain.value = Number($('#vol').value);
-  dry = ctx.createGain(); wet = ctx.createGain(); conv = ctx.createConvolver(); conv.buffer = makeIR(Number($('#room').value));
+  dry = ctx.createGain(); wet = ctx.createGain(); conv = ctx.createConvolver(); conv.buffer = makeIR(2);
   master.connect(dry); dry.connect(ctx.destination); master.connect(conv); conv.connect(wet); wet.connect(ctx.destination); setRev();
 }
 function setRev() { if (!master) return; const m = Number($('#rev').value), t = ctx.currentTime; wet.gain.setTargetAtTime(m * 1.4, t, 0.03); dry.gain.setTargetAtTime(1 - m * 0.35, t, 0.03); }
@@ -169,7 +169,7 @@ async function playG(i) {
   };
   run();
 }
-$('#rows').addEventListener('click', (e) => { const b = e.target.closest('button[data-p]'); if (b) { const i = Number(b.dataset.p); if (playing === i) stop(); else playG(i); } });
+$('#rows').addEventListener('click', (e) => { const b = e.target.closest('button[data-p]'); if (b) { const i = Number(b.dataset.p); if (playing === i) stop(); else playG(i).catch((err) => { $('#now').textContent = 'Could not play: ' + err.message; }); } });
 $('#rows').addEventListener('change', (e) => { const k = e.target.closest('input[data-k]'); if (k) { grooves[Number(k.dataset.k)].keep = k.checked; paintRoll(); paintRows(); } });
 $('#allOn').onclick = () => { grooves.forEach((q) => { q.keep = true; }); paintRoll(); paintRows(); };
 $('#allOff').onclick = () => { grooves.forEach((q) => { q.keep = false; }); paintRoll(); paintRows(); };
