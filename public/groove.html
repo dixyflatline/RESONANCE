@@ -10,7 +10,7 @@
   button { cursor:pointer; } button.on { background:var(--acc); color:#111; border-color:var(--acc); } a { color:var(--acc); }
   table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-size:13px; } th { color:var(--muted); font-weight:500; }
   tr.cur td { background:#1a2040; } .muted { color:var(--muted); } .bad { color:var(--bad); } .ok { color:var(--ok); }
-  #roll { width:100%; height:300px; display:block; background:#0b0e1c; border:1px solid var(--line); border-radius:10px; cursor:crosshair; }
+  #roll { height:300px; display:block; background:#0b0e1c; cursor:crosshair; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
 </style></head><body>
 <h1>Groove maker</h1>
@@ -33,7 +33,8 @@
   <button id="nextBar" type="button" title="Start at the next bar line">Next bar line</button>
   <label>Groove length <select id="glen"><option value="2">2 bars</option><option value="4" selected>4 bars</option><option value="8">8 bars</option></select></label>
 </div>
-<canvas id="roll" width="1400" height="300"></canvas>
+<div class="bar"><button id="zOut" type="button" title="Zoom out">−</button><button id="zIn" type="button" title="Zoom in">+</button><button id="zFit" type="button" title="Fit the whole file">Fit all</button><button id="zGroove" type="button" title="Zoom to about two grooves">Zoom to grooves</button><span id="zv" class="muted"></span><span class="muted">Ctrl + scroll also zooms</span></div>
+<div id="rollWrap" style="overflow-x:auto;border:1px solid var(--line);border-radius:10px"><canvas id="roll" width="1400" height="300"></canvas></div>
 <p class="sub">Dim notes are cut. Gold blocks are the grooves. Click the picture to move the start; the start snaps to a quarter of a beat.</p>
 <h2>2 · Pick the keepers</h2>
 <div class="bar"><label><input id="cycle" type="checkbox"> After each loop go to the next kept groove (like pressing “new variation”)</label><button id="allOn" type="button">Keep all</button><button id="allOff" type="button">Keep none</button></div>
@@ -132,6 +133,12 @@ function slice() {
   return out;
 }
 function resolve(g) { const kit = curKit(), r = {}; if (!kit) return r; for (const e of g.ev) if (useV(e.voice) && !(e.voice in r)) { const pad = padFor(kit, e.voice); r[e.voice] = pad ? pad.name : null; } return r; }
+let zoom = 1; /* 1 = the whole file fits the width */
+function setZoom(z, anchor) {
+  const w = $('#rollWrap'), old = $('#roll').clientWidth || w.clientWidth, f = anchor == null ? (w.scrollLeft + w.clientWidth / 2) / old : anchor;
+  zoom = Math.max(1, Math.min(60, 12000 / Math.max(1, w.clientWidth), z)); /* a canvas can only be so wide */ $('#roll').style.width = Math.round(w.clientWidth * zoom) + 'px'; if (mid) paintRoll();
+  const nw = $('#roll').clientWidth; w.scrollLeft = f * nw - (anchor == null ? w.clientWidth / 2 : 0); $('#zv').textContent = Math.round(zoom * 100) + '%';
+}
 function paintRoll() {
   const c = $('#roll'), g = c.getContext('2d'), W = c.width = c.clientWidth * (devicePixelRatio || 1), Hh = c.height = c.clientHeight * (devicePixelRatio || 1);
   g.fillStyle = '#0b0e1c'; g.fillRect(0, 0, W, Hh);
@@ -173,7 +180,10 @@ $('#firstKick').onclick = () => { const e = mid.ev.find((x) => voiceOf(x.note) =
 $('#nextBar').onclick = () => setStart((Math.floor(startB / beatsPerBar() + 1e-6) + 1) * beatsPerBar());
 $('#glen').addEventListener('change', () => { stop(); redo(); });
 $('#roll').addEventListener('click', (e) => { const r = e.target.getBoundingClientRect(), t = Math.max(total(), 1) + 0.5; setStart(((e.clientX - r.left) - 8) / (r.width - 16) * t); });
-window.addEventListener('resize', () => { if (mid) paintRoll(); });
+window.addEventListener('resize', () => { setZoom(zoom); });
+$('#zIn').onclick = () => setZoom(zoom * 1.5); $('#zOut').onclick = () => setZoom(zoom / 1.5); $('#zFit').onclick = () => setZoom(1);
+$('#zGroove').onclick = () => { const t = Math.max(total(), 1) + 0.5, L = Number($('#glen').value) * beatsPerBar() * 2; setZoom(t / L); const w = $('#rollWrap'); w.scrollLeft = Math.max(0, (8 + startB / t * (w.scrollWidth - 16)) - 20); };
+$('#rollWrap').addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const w = $('#rollWrap'), r = w.getBoundingClientRect(), f = (w.scrollLeft + e.clientX - r.left) / $('#roll').clientWidth; setZoom(zoom * (e.deltaY < 0 ? 1.25 : 0.8), f); const nw = $('#roll').clientWidth; w.scrollLeft = f * nw - (e.clientX - r.left); }, { passive: false });
 $('#kit').addEventListener('change', () => { stop(); paintRows(); }); $('#nocym').addEventListener('change', () => { stop(); paintRoll(); paintRows(); });
 $('#std').addEventListener('change', () => { stop(); startB = 0; redo(); });
 $('#stop').onclick = stop;
@@ -202,6 +212,6 @@ $('#saved').addEventListener('click', async (e) => { const b = e.target.closest(
   it = m.items.find((x) => x.id === id); if (!it) { $('#info').innerHTML = 'No file chosen. Open one with its “Cut grooves” button in the <a href="' + $('#back').href + '">MIDI browser</a>.'; return; }
   mid = parseMidi(await (await fetch('/api/midi/' + encodeURIComponent(it.id), { headers: H })).arrayBuffer());
   $('#info').innerHTML = `<b>${esc(it.name || it.id)}</b> · ${esc(it.style)} · ${it.bpm} BPM · ${mid.sig[0]}/${mid.sig[1]} · ${esc(it.drummer)} · ${mid.ev.length} hits · ${Math.round(total() / beatsPerBar())} bars`;
-  const e0 = mid.ev[0]; startB = e0 ? Math.floor(beatOf(e0) / beatsPerBar()) * beatsPerBar() : 0; redo();
+  const e0 = mid.ev[0]; startB = e0 ? Math.floor(beatOf(e0) / beatsPerBar()) * beatsPerBar() : 0; redo(); $('#zGroove').click();
 })();
 </script></body></html>
