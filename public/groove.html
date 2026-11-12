@@ -37,7 +37,7 @@
 <div id="rollWrap" style="overflow-x:auto;border:1px solid var(--line);border-radius:10px"><canvas id="roll" width="1400" height="300"></canvas></div>
 <p class="sub">Dim notes are cut. Gold blocks are the grooves. Click the picture to move the start; the start snaps to a quarter of a beat.</p>
 <h2>2 · Pick the keepers</h2>
-<div class="bar"><label><input id="cycle" type="checkbox"> After each loop go to the next kept groove (like pressing “new variation”)</label><button id="allOn" type="button">Keep all</button><button id="allOff" type="button">Keep none</button></div>
+<div class="bar"><label>Play <select id="mode"><option value="loop">looped</option><option value="once">one shot</option></select> <span class="muted">(only the groove you pressed, never the next one)</span></label><label><input id="cycle" type="checkbox"> Preview “new variation”: after each pass go to the next kept groove</label><button id="allOn" type="button">Keep all</button><button id="allOff" type="button">Keep none</button></div>
 <div id="now" style="min-height:20px;color:var(--acc);margin:6px 0"></div>
 <table><thead><tr><th></th><th>Keep</th><th>Groove</th><th>Hits</th><th>Voices and the pad each gets</th></tr></thead><tbody id="rows"></tbody></table>
 <h2>3 · Save with this kit</h2>
@@ -165,7 +165,7 @@ async function playG(i) {
   $('#now').textContent = `Groove ${q.n} · ${Math.round(it.bpm / ratio)} BPM`;
   const run = () => {
     const t0 = ctx.currentTime + 0.08; for (const e of q.ev) { const b = B.get(e.voice); if (!b) continue; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.value = Math.pow(e.vel / 127, 1.3) * 0.9; s.connect(g); g.connect(master); s.start(t0 + e.beat * secPerBeat); live.push(s); }
-    setTimeout(() => { if (my !== token) return; if ($('#cycle').checked) { const ks = grooves.map((x, k) => x.keep ? k : -1).filter((k) => k >= 0); if (ks.length) { const at = ks.indexOf(i); playG(at < 0 ? ks[0] : ks[(at + 1) % ks.length]); return; } } run(); }, len * 1000);
+    setTimeout(() => { if (my !== token) return; if ($('#cycle').checked) { const ks = grooves.map((x, k) => x.keep ? k : -1).filter((k) => k >= 0); if (ks.length) { const at = ks.indexOf(i); playG(at < 0 ? ks[0] : ks[(at + 1) % ks.length]); return; } } if ($('#mode').value === 'once') { stop(); return; } run(); }, len * 1000);
   };
   run();
 }
