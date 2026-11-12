@@ -38,6 +38,7 @@
 </div>
 <div class="bar"><button id="zOut" type="button" title="Zoom out">−</button><button id="zIn" type="button" title="Zoom in">+</button><button id="zFit" type="button" title="Fit the whole file">Fit all</button><button id="zGroove" type="button" title="Zoom to about two grooves">Zoom to grooves</button><span id="zv" class="muted"></span><button id="resetEdits" type="button" title="Undo every instrument change made to this file">Reset instrument changes</button><span class="muted">Ctrl + scroll also zooms</span></div>
 <div style="display:flex"><div id="rowLabels" style="position:relative;width:108px;height:300px;flex:none"></div><div id="rollWrap" style="flex:1;min-width:0;overflow-x:auto;border:1px solid var(--line);border-radius:10px"><canvas id="roll" width="1400" height="300"></canvas></div></div>
+<div id="cymHint" class="bar" style="margin-top:8px;color:var(--acc)" hidden><span>Cymbals are muted (the “Mute cymbals” box at the top), so ride and crash notes are greyed, do not play, and are left out when you save.</span><button id="cymOn" type="button">Unmute cymbals</button></div>
 <div id="selbar" class="bar" style="margin-top:8px" hidden><span id="selN"></span><label>Move the selected hits to <select id="selTo"></select></label><button id="selMove" type="button">Move</button><button id="selClear" type="button">Clear selection</button></div>
 <p class="sub">Dim notes are cut. Gold blocks are the grooves. Click the picture to move the start (snaps to an eighth of a beat). <b>Drag an instrument name onto another one</b> to move all its notes there; <b>Shift + drag a box</b> over hits to select some of them and move just those.</p>
 <h2>2 · Pick the keepers</h2>
@@ -162,7 +163,8 @@ function paintRoll() {
   for (const e of mid.ev) { const v = evVoice(e), i = voices.indexOf(v); if (i < 0) continue; const b = beatOf(e); g.fillStyle = sel.has(e.i) ? '#5fd08a' : b < startB - 1e-6 ? 'rgba(143,150,184,0.35)' : (useV(v) ? '#e8eaf6' : 'rgba(232,234,246,0.25)'); const bh = Math.max(3, rowH * 0.5 * (0.4 + e.vel / 212)); g.fillRect(X(b) - 1, 22 + i * rowH + (rowH - bh) / 2, sel.has(e.i) ? 4 : 3, bh); }
   g.fillStyle = '#ef6a6a'; g.fillRect(X(startB) - 1, 0, 2, hh);
   if (rect) { g.strokeStyle = '#5fd08a'; g.fillStyle = 'rgba(95,208,138,0.12)'; g.lineWidth = 1; g.fillRect(Math.min(rect.x0, rect.x1), Math.min(rect.y0, rect.y1), Math.abs(rect.x1 - rect.x0), Math.abs(rect.y1 - rect.y0)); g.strokeRect(Math.min(rect.x0, rect.x1), Math.min(rect.y0, rect.y1), Math.abs(rect.x1 - rect.x0), Math.abs(rect.y1 - rect.y0)); }
-  $('#rowLabels').innerHTML = voices.map((v, i) => `<div class="rl" draggable="true" data-v="${v}" title="Drag onto another instrument to move all its notes there" style="position:absolute;left:0;right:6px;top:${22 + i * rowH}px;height:${rowH}px;display:flex;align-items:center;padding:0 6px;font-size:12px;color:#c9cfee;background:#12162a;border:1px solid #262c4a;border-radius:6px;cursor:grab;overflow:hidden;white-space:nowrap">${esc(VOICES.find((x) => x[0] === v)[1])}</div>`).join('');
+  $('#rowLabels').innerHTML = voices.map((v, i) => `<div class="rl" draggable="true" data-v="${v}" title="Drag onto another instrument to move all its notes there" style="position:absolute;left:0;right:6px;top:${22 + i * rowH}px;height:${rowH}px;display:flex;align-items:center;padding:0 6px;font-size:12px;color:#c9cfee;background:#12162a;border:1px solid #262c4a;border-radius:6px;cursor:grab;overflow:hidden;white-space:nowrap">${esc(VOICES.find((x) => x[0] === v)[1])}${useV(v) ? '' : ' · muted'}</div>`).join('');
+  $('#cymHint').hidden = !voices.some((v) => !useV(v));
   $('#selbar').hidden = !sel.size; $('#selN').textContent = sel.size + ' hit' + (sel.size === 1 ? '' : 's') + ' selected';
   $('#selTo').innerHTML = VOICES.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('') + '<option value="-">silent</option>';
 }
@@ -196,6 +198,7 @@ $('#resetAll').onclick = () => {
   over = {}; hitOver = {}; sel = new Set(); $('#glen').value = '4'; $('#mode').value = 'loop'; $('#cycle').checked = false; const e0 = mid.ev[0]; startB = e0 ? Math.floor(beatOf(e0) / beatsPerBar()) * beatsPerBar() : 0;
   saveOver(); saveHits(); stop(); redo(); paintNotes(); $('#zGroove').click();
 };
+$('#cymOn').onclick = () => { $('#nocym').checked = false; $('#nocym').dispatchEvent(new Event('change')); };
 $('#resetEdits').onclick = () => { over = {}; hitOver = {}; sel = new Set(); editDone(); };
 function paintRows() {
   $('#rows').innerHTML = grooves.map((q, i) => { const r = resolve(q), v = Object.entries(r).map(([k, p]) => p ? `<span class="ok">${esc(k)}</span> → ${esc(p)}` : `<span class="bad">${esc(k)} → no pad</span>`).join(' · ');
