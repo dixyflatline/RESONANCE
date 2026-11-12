@@ -25,6 +25,9 @@
   <button id="stop" type="button">Stop</button>
 </div>
 <div id="info" class="card muted">Loading…</div>
+<details id="notebox" class="card" style="margin-top:10px"><summary>Notes in this file: which drum is each note? <span class="muted" id="noteHint"></span></summary>
+  <p class="sub" style="margin-top:8px">A drummer's e-kit is not always set up like the standard. If a row on the picture looks like the wrong instrument (a swing ride pattern on a tom note, say), change what that note means here. The choice is remembered for this drummer's session and saved with the grooves.</p>
+  <table><thead><tr><th>Note</th><th>Hits</th><th>Standard says</th><th>Treat as</th><th></th></tr></thead><tbody id="noteRows"></tbody></table></details>
 <h2>1 · Where does it start?</h2>
 <div class="bar">
   <label>Start <input id="start" type="number" step="0.125" min="0" value="0" style="width:80px"> <span class="muted">beats from the file start</span></label>
@@ -87,7 +90,8 @@ const STD = {
 const GMKEY = { kick: 36, snare: 38, snareRim: 40, stick: 37, clap: 39, hatClosed: 42, hatPedal: 44, hatOpen: 46, tomLow: 43, tomMid: 45, tomHi: 48, crash: 49, ride: 51, rideBell: 53 }; /* the General MIDI note of each voice: a kit built on a GM or XG layout answers on these keys */
 const RE = { kick: /kick|kik|\bbd\b|bass ?drum|808/i, snare: /snr|snare/i, snareRim: /rim|rimshot|elec/i, stick: /stick|xstick|cross/i, clap: /clap/i, hatClosed: /closed|clsd|hat/i, hatPedal: /pedal|foot/i, hatOpen: /open|opn/i, tomHi: /tom.*(hi|high|1)|(hi|high).*tom/i, tomMid: /tom.*(mid|2)|mid.*tom/i, tomLow: /tom.*(lo|low|floor|3)|(lo|low|floor).*tom/i, crash: /crash|china|splash/i, ride: /ride/i, rideBell: /ride.*bell|bell.*ride|\bbell\b/i };
 const FALL = { hatPedal: ['hatClosed'], hatOpen: ['hatClosed'], hatClosed: [], snareRim: ['snare'], stick: ['snare'], clap: ['snare'], tomHi: ['tomMid', 'tomLow'], tomMid: ['tomHi', 'tomLow'], tomLow: ['tomMid', 'tomHi'], crash: ['ride'], ride: ['crash'], rideBell: ['ride', 'crash'], kick: [], snare: [] };
-const voiceOf = (note) => STD[$('#std').value].notes[note] || null;
+let over = {}; /* notes this file uses for a different drum than the standard says: { note: voice, or '' for silent } */
+const voiceOf = (note) => note in over ? (over[note] || null) : STD[$('#std').value].notes[note] || null;
 const kitMode = (kit) => (kit.map && kit.map._mode) || 'name';
 function autoPad(kit, voice) { /* the pad this kit gives a voice when nothing is assigned by hand: by General MIDI / XG key, or by the pad's name */
   const mode = kitMode(kit), hit = (v) => {
@@ -154,6 +158,22 @@ function paintRows() {
     return `<tr class="${i === playing ? 'cur' : ''}"><td style="width:40px"><button data-p="${i}" type="button" class="${i === playing ? 'on' : ''}">${i === playing ? '■' : '▶'}</button></td><td style="width:50px"><input type="checkbox" data-k="${i}" ${q.keep ? 'checked' : ''}></td><td>${q.n} <span class="muted">· beat ${Math.round(q.from * 100) / 100}</span></td><td>${q.ev.length}</td><td>${v}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">No notes after the start.</td></tr>';
   const nk = grooves.filter((q) => q.keep).length; $('#save').textContent = `Save ${nk} kept groove${nk === 1 ? '' : 's'}`;
 }
+const OKEY = () => 'grooveNoteMap:' + (it ? it.id.split('/').slice(0, 2).join('/') : '');
+function loadOver() { over = {}; try { over = JSON.parse(localStorage.getItem(OKEY()) || '{}') || {}; } catch { over = {}; } }
+function saveOver() { try { localStorage.setItem(OKEY(), JSON.stringify(over)); } catch { /* storage blocked: the choice lasts until the page closes */ } }
+function paintNotes() {
+  const c = new Map(); for (const e of mid.ev) c.set(e.note, (c.get(e.note) || 0) + 1);
+  const std = STD[$('#std').value].notes, label = (v) => (VOICES.find((x) => x[0] === v) || [0, v || 'not mapped'])[1], n = Object.keys(over).length;
+  $('#noteHint').textContent = n ? `(${n} changed)` : '';
+  $('#noteRows').innerHTML = [...c].sort((a, b) => b[1] - a[1]).map(([note, k]) => { const cur = note in over ? over[note] : '';
+    return `<tr><td>${note}</td><td>${k}</td><td>${esc(label(std[note]))}</td><td><select data-n="${note}"><option value="">as the standard says</option>${VOICES.map(([v, l]) => `<option value="${v}" ${cur === v && note in over ? 'selected' : ''}>${esc(l)}</option>`).join('')}<option value="-" ${note in over && !over[note] ? 'selected' : ''}>silent</option></select></td><td><button data-hit="${note}" type="button">▶</button></td></tr>`; }).join('');
+}
+$('#noteRows').addEventListener('change', (e) => { const s = e.target.closest('select[data-n]'); if (!s) return; const n = Number(s.dataset.n); if (s.value === '') delete over[n]; else over[n] = s.value === '-' ? '' : s.value; saveOver(); stop(); redo(); paintNotes(); });
+$('#noteRows').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-hit]'), kit = curKit(); if (!b || !kit) return; const v = voiceOf(Number(b.dataset.hit)); if (!v) return;
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); setupMaster(); const pad = padFor(kit, v); if (!pad) return;
+  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = await bufOf(kit, pad); g.gain.value = 0.9; s.connect(g); g.connect(master); s.start();
+});
 function redo() { grooves = slice(); playing = -1; $('#start').value = Math.round(startB * 1000) / 1000; paintRoll(); paintRows(); }
 function stop() { for (const x of live) { try { x.stop(); } catch { /* ended */ } } live = []; token++; playing = -1; $('#now').textContent = ''; if (mid) paintRows(); }
 async function playG(i) {
@@ -185,7 +205,7 @@ $('#zIn').onclick = () => setZoom(zoom * 1.5); $('#zOut').onclick = () => setZoo
 $('#zGroove').onclick = () => { const t = Math.max(total(), 1) + 0.5, L = Number($('#glen').value) * beatsPerBar() * 2; setZoom(t / L); const w = $('#rollWrap'); w.scrollLeft = Math.max(0, (8 + startB / t * (w.scrollWidth - 16)) - 20); };
 $('#rollWrap').addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const w = $('#rollWrap'), r = w.getBoundingClientRect(), f = (w.scrollLeft + e.clientX - r.left) / $('#roll').clientWidth; setZoom(zoom * (e.deltaY < 0 ? 1.25 : 0.8), f); const nw = $('#roll').clientWidth; w.scrollLeft = f * nw - (e.clientX - r.left); }, { passive: false });
 $('#kit').addEventListener('change', () => { stop(); paintRows(); }); $('#nocym').addEventListener('change', () => { stop(); paintRoll(); paintRows(); });
-$('#std').addEventListener('change', () => { stop(); startB = 0; redo(); });
+$('#std').addEventListener('change', () => { stop(); startB = 0; redo(); paintNotes(); });
 $('#stop').onclick = stop;
 $('#vol').addEventListener('input', () => { if (master) master.gain.value = Number($('#vol').value); }); $('#rev').addEventListener('input', setRev);
 $('#bpm').addEventListener('change', () => { if (playing >= 0) playG(playing); });
@@ -194,7 +214,7 @@ $('#save').onclick = async () => {
   if (!kit || !name || !ks.length) { $('#msg').textContent = 'Needs a kit, a name and at least one kept groove.'; return; }
   const pads = {}; for (const q of ks) for (const e of q.ev) if (useV(e.voice) && !(e.voice in pads)) { const p = padFor(kit, e.voice); pads[e.voice] = p ? p.file : null; }
   const missing = Object.entries(pads).filter(([, f]) => !f).map(([v]) => v);
-  const body = { source: { id: it.id, name: it.name || it.id, style: it.style, drummer: it.drummer }, bpm: it.bpm, sig: mid.sig, bars: Number($('#glen').value), std: $('#std').value, cymbals: !$('#nocym').checked, kit: { id: kit.id, name: kit.name, mode: kitMode(kit), pads },
+  const body = { notes: over, source: { id: it.id, name: it.name || it.id, style: it.style, drummer: it.drummer }, bpm: it.bpm, sig: mid.sig, bars: Number($('#glen').value), std: $('#std').value, cymbals: !$('#nocym').checked, kit: { id: kit.id, name: kit.name, mode: kitMode(kit), pads },
     grooves: ks.map((q) => ({ label: 'Groove ' + q.n, ev: q.ev.filter((e) => useV(e.voice)).map((e) => [Math.round(e.beat * 1000) / 1000, e.voice, e.vel]) })) };
   const r = await fetch('/api/grooves/' + encodeURIComponent(name), { method: 'PUT', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   $('#msg').textContent = r.ok ? `Saved ${ks.length} grooves as “${name}” with ${kit.name}.` + (missing.length ? ' Warning: no pad for ' + missing.join(', ') + '.' : '') : 'Could not save (' + r.status + ').'; if (r.ok) loadSaved();
@@ -212,6 +232,6 @@ $('#saved').addEventListener('click', async (e) => { const b = e.target.closest(
   it = m.items.find((x) => x.id === id); if (!it) { $('#info').innerHTML = 'No file chosen. Open one with its “Cut grooves” button in the <a href="' + $('#back').href + '">MIDI browser</a>.'; return; }
   mid = parseMidi(await (await fetch('/api/midi/' + encodeURIComponent(it.id), { headers: H })).arrayBuffer());
   $('#info').innerHTML = `<b>${esc(it.name || it.id)}</b> · ${esc(it.style)} · ${it.bpm} BPM · ${mid.sig[0]}/${mid.sig[1]} · ${esc(it.drummer)} · ${mid.ev.length} hits · ${Math.round(total() / beatsPerBar())} bars`;
-  const e0 = mid.ev[0]; startB = e0 ? Math.floor(beatOf(e0) / beatsPerBar()) * beatsPerBar() : 0; redo(); $('#zGroove').click();
+  loadOver(); paintNotes(); const e0 = mid.ev[0]; startB = e0 ? Math.floor(beatOf(e0) / beatsPerBar()) * beatsPerBar() : 0; redo(); $('#zGroove').click();
 })();
 </script></body></html>

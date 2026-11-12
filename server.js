@@ -433,6 +433,7 @@ function handle(req, res) {
         bpm: num(g.bpm, 30, 300, 120), sig: [num(g.sig && g.sig[0], 1, 32, 4), num(g.sig && g.sig[1], 1, 32, 4)], bars: num(g.bars, 1, 16, 4), std: g.std === 'gm' ? 'gm' : 'td11', cymbals: g.cymbals !== false,
         kit: { id: g.kit.id, name: str(g.kit.name, 80), mode: ['name', 'key', 'hand'].includes(g.kit.mode) ? g.kit.mode : 'name', pads },
         grooves: g.grooves.map((x, i) => ({ label: str(x && x.label, 60) || 'Groove ' + (i + 1), ev: (Array.isArray(x && x.ev) ? x.ev : []).slice(0, 4000).filter((e) => Array.isArray(e) && VOICES.includes(e[1])).map((e) => [Math.round(num(e[0], 0, 64, 0) * 1000) / 1000, e[1], Math.round(num(e[2], 1, 127, 90))]) })).filter((x) => x.ev.length),
+        notes: Object.fromEntries(Object.entries(g.notes && typeof g.notes === 'object' ? g.notes : {}).filter(([n, v]) => /^\d{1,3}$/.test(n) && (v === '' || VOICES.includes(v))).slice(0, 40)), /* notes this file uses for a different drum than the standard */
         saved: new Date().toISOString(),
       };
       if (!out.grooves.length) { res.writeHead(400); return res.end('no notes in the grooves'); }
