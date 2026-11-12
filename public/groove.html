@@ -24,7 +24,7 @@
   <label>Tempo <input id="bpm" type="number" min="40" max="240" step="1" placeholder="file" style="width:70px"> <span class="muted">BPM</span></label>
   <button id="stop" type="button">Stop</button>
 </div>
-<div id="info" class="card muted">Loading…</div>
+<div class="bar" style="align-items:stretch"><div id="info" class="card muted" style="flex:1">Loading…</div><button id="resetAll" type="button" title="Back to how this file opened: instruments as the standard says, the start at the first bar, 4-bar grooves, the keepers as first suggested">Reset everything to default</button></div>
 <details id="notebox" class="card" style="margin-top:10px"><summary>Notes in this file: which drum is each note? <span class="muted" id="noteHint"></span></summary>
   <p class="sub" style="margin-top:8px">A drummer's e-kit is not always set up like the standard. If a row on the picture looks like the wrong instrument (a swing ride pattern on a tom note, say), change what that note means here. The choice is remembered for this drummer's session and saved with the grooves.</p>
   <table><thead><tr><th>Note</th><th>Hits</th><th>Standard says</th><th>Treat as</th><th></th></tr></thead><tbody id="noteRows"></tbody></table></details>
@@ -191,6 +191,11 @@ window.addEventListener('mouseup', () => {
 $('#selMove').onclick = () => { const to = $('#selTo').value; for (const i of sel) hitOver[i] = to === '-' ? '' : to; sel = new Set(); editDone(); };
 $('#selClear').onclick = () => { sel = new Set(); paintRoll(); };
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sel.size) { sel = new Set(); paintRoll(); } });
+$('#resetAll').onclick = () => {
+  if (!mid || !confirm('Reset this file to how it first opened? Your moved instruments (the whole session’s note changes too), the start position and the keep ticks will be undone. Saved groove sets are not touched.')) return;
+  over = {}; hitOver = {}; sel = new Set(); $('#glen').value = '4'; $('#mode').value = 'loop'; $('#cycle').checked = false; const e0 = mid.ev[0]; startB = e0 ? Math.floor(beatOf(e0) / beatsPerBar()) * beatsPerBar() : 0;
+  saveOver(); saveHits(); stop(); redo(); paintNotes(); $('#zGroove').click();
+};
 $('#resetEdits').onclick = () => { over = {}; hitOver = {}; sel = new Set(); editDone(); };
 function paintRows() {
   $('#rows').innerHTML = grooves.map((q, i) => { const r = resolve(q), v = Object.entries(r).map(([k, p]) => p ? `<span class="ok">${esc(k)}</span> → ${esc(p)}` : `<span class="bad">${esc(k)} → no pad</span>`).join(' · ');
