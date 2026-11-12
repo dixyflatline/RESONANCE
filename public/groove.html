@@ -27,15 +27,15 @@
 <div id="info" class="card muted">Loading…</div>
 <h2>1 · Where does it start?</h2>
 <div class="bar">
-  <label>Start <input id="start" type="number" step="0.25" min="0" value="0" style="width:80px"> <span class="muted">beats from the file start</span></label>
-  <button id="nudgeL" type="button">◀ ¼ beat</button><button id="nudgeR" type="button">¼ beat ▶</button>
+  <label>Start <input id="start" type="number" step="0.125" min="0" value="0" style="width:80px"> <span class="muted">beats from the file start</span></label>
+  <button id="nudgeL" type="button">◀ ⅛ beat</button><button id="nudgeR" type="button">⅛ beat ▶</button>
   <button id="firstKick" type="button" title="Start on the first kick drum of the file">First kick</button>
   <button id="nextBar" type="button" title="Start at the next bar line">Next bar line</button>
   <label>Groove length <select id="glen"><option value="2">2 bars</option><option value="4" selected>4 bars</option><option value="8">8 bars</option></select></label>
 </div>
 <div class="bar"><button id="zOut" type="button" title="Zoom out">−</button><button id="zIn" type="button" title="Zoom in">+</button><button id="zFit" type="button" title="Fit the whole file">Fit all</button><button id="zGroove" type="button" title="Zoom to about two grooves">Zoom to grooves</button><span id="zv" class="muted"></span><span class="muted">Ctrl + scroll also zooms</span></div>
 <div id="rollWrap" style="overflow-x:auto;border:1px solid var(--line);border-radius:10px"><canvas id="roll" width="1400" height="300"></canvas></div>
-<p class="sub">Dim notes are cut. Gold blocks are the grooves. Click the picture to move the start; the start snaps to a quarter of a beat.</p>
+<p class="sub">Dim notes are cut. Gold blocks are the grooves. Click the picture to move the start; the start snaps to an eighth of a beat; zoom in for precision.</p>
 <h2>2 · Pick the keepers</h2>
 <div class="bar"><label>Play <select id="mode"><option value="loop">looped</option><option value="once">one shot</option></select> <span class="muted">(only the groove you pressed, never the next one)</span></label><label><input id="cycle" type="checkbox"> Preview “new variation”: after each pass go to the next kept groove</label><button id="allOn" type="button">Keep all</button><button id="allOff" type="button">Keep none</button></div>
 <div id="now" style="min-height:20px;color:var(--acc);margin:6px 0"></div>
@@ -154,7 +154,7 @@ function paintRows() {
     return `<tr class="${i === playing ? 'cur' : ''}"><td style="width:40px"><button data-p="${i}" type="button" class="${i === playing ? 'on' : ''}">${i === playing ? '■' : '▶'}</button></td><td style="width:50px"><input type="checkbox" data-k="${i}" ${q.keep ? 'checked' : ''}></td><td>${q.n} <span class="muted">· beat ${Math.round(q.from * 100) / 100}</span></td><td>${q.ev.length}</td><td>${v}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">No notes after the start.</td></tr>';
   const nk = grooves.filter((q) => q.keep).length; $('#save').textContent = `Save ${nk} kept groove${nk === 1 ? '' : 's'}`;
 }
-function redo() { grooves = slice(); playing = -1; $('#start').value = Math.round(startB * 100) / 100; paintRoll(); paintRows(); }
+function redo() { grooves = slice(); playing = -1; $('#start').value = Math.round(startB * 1000) / 1000; paintRoll(); paintRows(); }
 function stop() { for (const x of live) { try { x.stop(); } catch { /* ended */ } } live = []; token++; playing = -1; $('#now').textContent = ''; if (mid) paintRows(); }
 async function playG(i) {
   ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); setupMaster();
@@ -173,9 +173,9 @@ $('#rows').addEventListener('click', (e) => { const b = e.target.closest('button
 $('#rows').addEventListener('change', (e) => { const k = e.target.closest('input[data-k]'); if (k) { grooves[Number(k.dataset.k)].keep = k.checked; paintRoll(); paintRows(); } });
 $('#allOn').onclick = () => { grooves.forEach((q) => { q.keep = true; }); paintRoll(); paintRows(); };
 $('#allOff').onclick = () => { grooves.forEach((q) => { q.keep = false; }); paintRoll(); paintRows(); };
-const setStart = (b) => { startB = Math.max(0, Math.round(b * 4) / 4); stop(); redo(); };
+const setStart = (b) => { startB = Math.max(0, Math.round(b * 8) / 8); stop(); redo(); };
 $('#start').addEventListener('change', () => setStart(Number($('#start').value) || 0));
-$('#nudgeL').onclick = () => setStart(startB - 0.25); $('#nudgeR').onclick = () => setStart(startB + 0.25);
+$('#nudgeL').onclick = () => setStart(startB - 0.125); $('#nudgeR').onclick = () => setStart(startB + 0.125);
 $('#firstKick').onclick = () => { const e = mid.ev.find((x) => voiceOf(x.note) === 'kick'); if (e) setStart(beatOf(e)); };
 $('#nextBar').onclick = () => setStart((Math.floor(startB / beatsPerBar() + 1e-6) + 1) * beatsPerBar());
 $('#glen').addEventListener('change', () => { stop(); redo(); });
