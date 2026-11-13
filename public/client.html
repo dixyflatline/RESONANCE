@@ -12,7 +12,10 @@
   html, body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 system-ui,-apple-system,Segoe UI,sans-serif; height:100%; overflow:hidden; overscroll-behavior:none; }
   body { padding: max(12px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px; height:100dvh; }
   header { display:flex; justify-content:space-between; align-items:center; gap:10px; }
-  .brand { display:flex; align-items:center; gap:10px; color:inherit; text-decoration:none; min-width:0; }
+  .brand { display:flex; align-items:center; gap:10px; color:inherit; text-decoration:none; flex:none; }
+  .hr { display:flex; flex-direction:column; align-items:flex-end; gap:2px; min-width:0; flex:0 1 auto; text-align:right; }
+  #me[hidden] { display:none; } #me { max-width:100%; display:inline-grid; grid-template-columns:auto minmax(0,1fr); align-items:center; column-gap:6px; min-width:0; } #me .nm { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #me small { grid-column:2; text-align:right; margin-top:-2px; }
+  @media (max-width:380px) { h1 { letter-spacing:.22em; } .brand { gap:8px; } }
   .brand img { width:40px; height:40px; flex:none; display:block; }
   .brand h1 { line-height:1.2; }
   footer a { color:var(--text); text-decoration:none; border-bottom:1px solid var(--line); }
@@ -20,7 +23,7 @@
   h1 small { display:block; letter-spacing:.08em; font-size:11px; font-weight:400; color:var(--muted); margin-top:2px; }
   h1 small[hidden] { display:none; }
   #status { font-size:12px; color:var(--muted); }
-  #me { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; margin-right:8px; } #me i { width:12px; height:12px; border-radius:50%; display:inline-block; } #me small { font-weight:400; color:var(--muted); }
+  #me { font-size:12px; font-weight:700; } #me i { width:12px; height:12px; border-radius:50%; display:inline-block; } #me small { font-weight:400; color:var(--muted); }
   #status.bad { color:#ef8a7a; }
   /* grid fills the screen (no page scroll) */
   #grid { flex:1; min-height:0; display:flex; flex-direction:column; gap:12px; }
@@ -79,7 +82,7 @@
 </style>
 </head>
 <body>
-  <header><a class="brand" href="https://01melody.com" target="_blank" rel="noopener"><img src="logo.png" alt="" width="40" height="40"><h1>RESONANCE<small id="packname" hidden></small></h1></a><span id="me" hidden></span><span id="status" class="bad">connecting…</span></header>
+  <header><a class="brand" href="https://01melody.com" target="_blank" rel="noopener"><img src="logo.png" alt="" width="40" height="40"><h1>RESONANCE<small id="packname" hidden></small></h1></a><div class="hr"><span id="me" hidden></span><span id="status" class="bad">connecting…</span></div></header>
   <div id="grid"></div>
   <div id="strip"></div>
   <div id="toast"></div>
@@ -195,7 +198,7 @@ window.addEventListener('error', function (e) {
         if (cfg && m.build && cfg.build && m.build !== cfg.build) { location.reload(); return; } // the app was updated: pick up the new page
         cfg = m; $('#packname').textContent = m.pack ? m.pack.name : ''; build();
       }
-      else if (m.type === 'you') { const me = $('#me'); me.innerHTML = `<i style="background:${/^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#fff'}"></i>${String(m.name).replace(/[<>&]/g, '')}${m.table ? ` <small>· table ${Number(m.table)}</small>` : ''}`; me.hidden = false; }
+      else if (m.type === 'you') { const me = $('#me'); me.innerHTML = `<i style="background:${/^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#fff'}"></i><span class="nm">${String(m.name).replace(/[<>&]/g, '')}</span>${m.table ? `<small>table ${Number(m.table)}</small>` : ''}`; me.hidden = false; }
       else if (m.type === 'find') { const col = /^#[0-9a-f]{6}$/i.test(m.color || '') ? m.color : '#7aa2ff', f = document.createElement('div'); f.style.cssText = `position:fixed;inset:0;z-index:9999;pointer-events:none;box-shadow:inset 0 0 90px 30px ${col},inset 0 0 220px 60px ${col}66;background:radial-gradient(ellipse at center,${col}33 0%,transparent 70%);opacity:0;animation:findglow 2.5s ease-in-out 2 forwards`; document.body.appendChild(f); setTimeout(() => f.remove(), 5200); } /* a soft glow in your colour, 5 s, no vibration: the performer is finding you */
       else if (m.type === 'denied') { toast(m.reason); syncSheet(); }
       else if (m.type === 'state') {
