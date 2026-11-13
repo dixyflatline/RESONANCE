@@ -325,13 +325,15 @@
   $('#pplRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-find]'); if (b) { send({ type: 'find', cid: b.dataset.find }); b.textContent = 'Sent'; setTimeout(() => { b.textContent = 'Find'; }, 1500); } });
   /* Mixer: one fader per instrument (the stem's volume, the same value the phones' volume bar sets). Moving a fader takes the track from the audience (OVR); OVR off hands it back. */
   let mixKey = '';
+  const isBassDef = (d) => !!d && (d.slot === 'bass' || d.tslot === 'bass' || d.synth === 'bass' || /^bass\b/i.test(String(d.name || ''))); /* the Bass is the low end under the rhythm: listed with the rhythmic instruments, not as one of the six melodic ones */
+  const groupOfDef = (d, defs) => (isBassDef(d) && (defs || []).some((x) => x.group === 'rhythmic') ? 'rhythmic' : d.group);
   const MIXG = [['core', 'Core synth', '#9db8ff'], ['nature', 'Nature', '#5fd39a'], ['melodic', 'Melodic', '#e8a33d'], ['rhythmic', 'Rhythmic', '#e0655a']];
   function buildMixer() {
     const defs = (cfg && cfg.stems) || [], key = defs.map((d) => d.id).join(',');
     if (key === mixKey) return; mixKey = key;
     const strip = (id, name, o) => `<div class="ms" data-id="${id}" title="${String(name).replace(/"/g, '')}"><div class="mf"><input type="range" min="0" max="1" step="0.01" value="0.8" ${o.attr || ''}><div class="mm"><i></i></div></div><button class="ovr" type="button" title="Switch this instrument on or off" ${o.noOvr ? 'disabled' : ''}>OFF</button><span>${String(name).replace(/[<>&]/g, '')}</span></div>`;
     const grp = (name, col, strips) => `<div class="mg" style="--gc:${col}"><b>${name}</b><div class="mstrips">${strips}</div></div>`;
-    let html = MIXG.map(([g, n, c]) => { const l = defs.filter((d) => d.group === g); return l.length ? grp(n, c, l.map((d) => strip(d.id, d.name, {})).join('')) : ''; }).join('');
+    let html = MIXG.map(([g, n, c]) => { const l = defs.filter((d) => groupOfDef(d, defs) === g); return l.length ? grp(n, c, l.map((d) => strip(d.id, d.name, {})).join('')) : ''; }).join('');
     const gong = defs.filter((d) => d.group === 'gong' || d.oneShot);
     html += grp('Master', '#c9d6ff', strip('live', 'Live', {}) + gong.map((d) => strip(d.id, d.name, { noOvr: true })).join('') + strip('bright', 'Bright', { noOvr: true }) + strip('master', 'Master', { noOvr: true }));
     $('#mixGroups').innerHTML = html;
@@ -1319,7 +1321,7 @@
       </button></div>`;
     const groups = cfg.groups || [];
     $('#stems').innerHTML = groups.length
-      ? groups.map((g) => `<div class="ghead" title="Rules for audience phones. Your own taps here are never limited."><b>${g.name}</b><span>${(g.badges || []).join(' · ')}</span></div>${cfg.stems.filter((s) => s.group === g.id).map(row).join('')}`).join('')
+      ? groups.map((g) => `<div class="ghead" title="Rules for audience phones. Your own taps here are never limited."><b>${g.name}</b><span>${(g.badges || []).join(' · ')}</span></div>${cfg.stems.filter((s) => groupOfDef(s, cfg.stems) === g.id).map(row).join('')}`).join('')
       : cfg.stems.map(row).join('');
     $('#stems').querySelectorAll('.stem').forEach((b) =>
       b.addEventListener('click', () => send({ type: 'toggle', stem: Number(b.dataset.id) })));
@@ -1345,7 +1347,7 @@
     });
     mountLiveRow();
     for (const r of [...$('#stems').querySelectorAll('.stemrow[data-id]')]) { /* each instrument goes to its place on the Perform page */
-      const d = cfg.stems.find((q) => q.id === Number(r.dataset.id)), h = d && document.querySelector(`[data-host="${d.group}"]`); if (h) h.appendChild(r);
+      const d = cfg.stems.find((q) => q.id === Number(r.dataset.id)), h = d && document.querySelector(`[data-host="${groupOfDef(d, cfg.stems)}"]`); if (h) h.appendChild(r);
     }
     { const lr = $('#stems').querySelector('.liverow'), lh = $('#pLiveHost'); if (lr && lh) lh.appendChild(lr); }
     arrangeKitBoxes();
