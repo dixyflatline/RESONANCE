@@ -74,7 +74,6 @@
   .sw[aria-checked=true] .trk { background:color-mix(in srgb, var(--c) 65%, #161b2c); border-color:var(--c); } .sw[aria-checked=true] .trk i { transform:translateX(16px); background:#fff; }
   .sw[aria-checked=true] .sws { color:var(--text); }
   .sw[data-state=starting], .sw[data-state=stopping] { animation:pend .43s infinite alternate; }
-  .sw .hold { position:absolute; left:0; top:0; bottom:0; width:0; background:color-mix(in srgb, var(--c) 40%, transparent); z-index:0; } .sw.holding .hold { width:100%; transition:width 1s linear; }
   body.finale #strip .sw { pointer-events:none; opacity:.45; transition:opacity 4s; }
 @keyframes findglow { 0%,100% { opacity:0 } 50% { opacity:1 } }
 </style>
@@ -294,18 +293,16 @@ window.addEventListener('error', function (e) {
 
   /* A switch (nature sound, gong): a tap flips it at once, no sheet. The gong must be held for a second, so it cannot be set off by curiosity. */
   function wireSwitch(el) {
-    const id = Number(el.dataset.id), fin = el.dataset.fin === '1'; let timer = 0, down = false;
+    const id = Number(el.dataset.id), fin = el.dataset.fin === '1'; 
     const fire = () => {
       if (state.finale) return; if (navigator.vibrate) navigator.vibrate(fin ? [20, 40, 20] : 15);
       sendMsg({ type: 'toggle', stem: id });
       el.querySelector('.sws').textContent = 'Sent…'; if (el.getAttribute('aria-checked') !== 'true') el.querySelector('.fill').style.width = Math.min(100, 100 / (Number(el.dataset.need) || 1)) + '%'; clearTimeout(tapTimer); tapTimer = setTimeout(render, 1500); /* the real state corrects it a moment later */
     };
-    const cancel = (early) => { clearTimeout(timer); timer = 0; el.classList.remove('holding'); if (early && down) toast('Hold the switch down, together with the others, to ring the gong'); down = false; };
-    const start = () => { if (down || state.finale) return; down = true; if (!fin) { down = false; fire(); return; } el.classList.add('holding'); if (navigator.vibrate) navigator.vibrate(10); timer = setTimeout(() => { timer = 0; el.classList.remove('holding'); down = false; fire(); }, 1000); };
+    const start = () => { if (state.finale) return; fire(); };
     el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); start(); });
-    el.addEventListener('pointerup', () => cancel(true)); el.addEventListener('pointercancel', () => cancel(false)); el.addEventListener('pointerleave', () => cancel(true));
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-    el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); start(); } }); el.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === ' ') cancel(true); });
+    el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); start(); } });
   }
 
   function build() {
@@ -318,8 +315,8 @@ window.addEventListener('error', function (e) {
     const padGroups = groups.filter((g) => !voteG(g)), swGroups = groups.filter(voteG);
     const friends = (n) => (n === 2 ? 'a partner' : n === 3 ? 'two friends' : `${n - 1} friends`);
     const swHtml = (s, g) => { const r = g.rules || {}, n = r.gate ? r.gate.participants : 1, fin = !!r.finale;
-      return `<div class="sw ${fin ? 'gong' : ''}" role="switch" aria-checked="false" tabindex="0" data-id="${s.id}" data-need="${n}" data-fin="${fin ? 1 : 0}" style="--c:${s.color || '#888'}"><span class="fill"></span><span class="hold"></span><span class="trk"><i></i></span>
-        <span class="swl"><b>${s.name}</b><small>${fin ? (n > 1 ? `Ends the show. Find ${friends(n)} and hold it down together` : 'Ends the show. Hold to vote') : n > 1 ? `Find ${friends(n)}, press together` : 'Turn it on'}</small></span>
+      return `<div class="sw ${fin ? 'gong' : ''}" role="switch" aria-checked="false" tabindex="0" data-id="${s.id}" data-need="${n}" data-fin="${fin ? 1 : 0}" style="--c:${s.color || '#888'}"><span class="fill"></span><span class="trk"><i></i></span>
+        <span class="swl"><b>${s.name}</b><small>${fin ? (n > 1 ? `Ends the show. Find ${friends(n)}, press together` : 'Ends the show. Press to vote') : n > 1 ? `Find ${friends(n)}, press together` : 'Turn it on'}</small></span>
         <span class="sws">Off</span></div>`; };
     const need = [...new Set(swGroups.flatMap((g) => (g.rules.gate ? [g.rules.gate.participants - 1] : [])))].filter((x) => x > 0).sort((x, y) => x - y), word = ['', 'one', 'two', 'three', 'four'];
     const caption = need.length ? `These need ${need.map((x) => word[x] || x).join(' or ')} collaborator${need[need.length - 1] > 1 ? 's' : ''} to take effect` : 'Switches: turn them on when you want them';
