@@ -883,6 +883,19 @@
     for (const [name, urls] of Object.entries(def.voiceUrls || {})) out[name] = await Promise.all(urls.map(oneShot));
     return out;
   }
+  /* Drum grooves (grooves/<set>.json, cut in the Groove maker): the set's grooves plus the decoded pad for each drum voice of the chosen kit */
+  let grooveKitList = null;
+  async function grooveData(def) {
+    const r = await fetch('/api/grooves/' + encodeURIComponent(def.groove), { cache: 'no-store' }); if (!r.ok) throw new Error(`groove set "${def.groove}": HTTP ${r.status}`);
+    const set = await r.json(); if (!grooveKitList) { try { grooveKitList = (await (await fetch('/api/drumkits', { cache: 'no-store' })).json()).kits || []; } catch { grooveKitList = []; } }
+    const kitId = def.kit || set.kit.id, kit = grooveKitList.find((k) => k.id === kitId); if (!kit) throw new Error(`drum kit "${kitId}" not found`);
+    const voices = [...new Set(set.grooves.flatMap((g) => g.ev.map((x) => x[1])))], samples = {};
+    for (const v of voices) {
+      const own = kitId === set.kit.id && set.kit.pads && set.kit.pads[v] ? kit.pads.find((p) => p.file === set.kit.pads[v]) : null, pad = own || window.DrumMap.padFor(kit, v);
+      if (pad) samples[v] = [await oneShot('/drumkits/' + kit.id + '/' + encodeURIComponent(pad.file))];
+    }
+    return { groove: { bars: set.bars, name: set.name, list: set.grooves.map((g) => g.ev) }, samples };
+  }
   async function loadAll(tempo = cfg.tempo, defs = cfg.stems) {
     rendering = true;
     let done = 0;
@@ -900,14 +913,14 @@
           if (!res.ok) throw new Error(`${def.file}: HTTP ${res.status}`);
           buf = await ctx.decodeAudioData(await res.arrayBuffer());
         } else {
-          const samples = def.synth === 'beats' ? await loadVoices(def) : undefined;
+          const gd = def.synth === 'groove' ? await grooveData(def) : null, samples = gd ? gd.samples : def.synth === 'beats' ? await loadVoices(def) : undefined;
           const voiceSample = def.voice === 'sample' && def.voiceZones ? { zones: await Promise.all(def.voiceZones.map(async (z) => ({ ...z, buf: await oneShot(z.url) }))), gain: def.voiceGain, loop: def.voiceLoop, attack: def.voiceAttack, release: def.voiceRelease, feel: def.voiceFeel, range: def.voiceRange, transpose: def.voiceTranspose } : def.voice === 'sample' && def.voiceUrl ? { buf: await oneShot(def.voiceUrl), root: def.voiceRoot, gain: def.voiceGain, loop: def.voiceLoop, attack: def.voiceAttack, release: def.voiceRelease, feel: def.voiceFeel, range: def.voiceRange, transpose: def.voiceTranspose } : undefined; /* a kit's recorded voice */
-          const rk = await renderKeyOf(def, tempo), hit = rk && fp.cache.get(rk);
+          const rk = def.synth === 'groove' ? null : await renderKeyOf(def, tempo), hit = rk && fp.cache.get(rk); /* (a groove set can be saved again under the same name, so its stems are never taken from the cache) */
           if (hit) { buf = hit.buf; buf.fromFp = true; fp.hits++; }
           else {
           if (fp.active) { fp.misses++; fp.missed.push(def.id); }
           buf = await ResonanceSynth.renderStem({
-            voice: def.voice, voiceSample, tpl: def.tpl, rules: def.rules, follow: !!def.follow, with: { bass: cfg.stems.some((x) => x.synth === 'mbass'), sub: cfg.stems.some((x) => x.synth === 'sub') }, samples, pattern: def.synth === 'beats' ? { voices: def.voices, tiers: def.tiers, steps: def.steps } : undefined,
+            voice: def.voice, voiceSample, tpl: def.tpl, rules: def.rules, follow: !!def.follow, with: { bass: cfg.stems.some((x) => x.synth === 'mbass'), sub: cfg.stems.some((x) => x.synth === 'sub') }, samples, pattern: def.synth === 'beats' ? { voices: def.voices, tiers: def.tiers, steps: def.steps } : undefined, groove: gd ? gd.groove : undefined,
             synth: def.synth, id: def.id, sampleRate: ctx.sampleRate, tempo,
             beatsPerBar: cfg.beatsPerBar, bars: def.bars || 8, key, mode: cfg.mode, style: def.style, seed: varSeed.has(def.id) ? varSeed.get(def.id) : seed, planSeed: seed, custom: songChart(), lush, tiers: !!def.complexity,
           });
@@ -1687,6 +1700,8 @@
     const b = $('#kitBody'); if (!b) return;
     try { drumKits = (await (await fetch('/api/drumkits', { cache: 'no-store' })).json()).kits || []; } catch { drumKits = []; }
     try { kitData = await (await fetch('/api/kits', { cache: 'no-store' })).json(); } catch { kitData = null; }
+    let grooveSets = []; try { grooveSets = (await (await fetch('/api/grooves', { cache: 'no-store' })).json()).grooves || []; } catch { grooveSets = []; } /* the sets cut in the Groove maker */
+    const gParse = (v) => { const m = /^groove:([a-z0-9-]+)(?:@([a-z0-9-]+))?$/.exec(v || ''); return m ? { set: m[1], kit: m[2] || (grooveSets.find((x) => x.name === m[1]) || {}).kit || '' } : null; };
     const d = kitData || { slots: [], voiceLib: [], tslots: [], current: {} }, cur = d.current || {}, picks = cur.picks || {}, lib = d.voiceLib || [];
     const mixSel = { ...(cur.mix || {}) }, tmixSel = { ...(cur.tmix || {}) };
     const slotOf = (k) => (d.slots || []).find((x) => x.id === k), tslotOf = (k) => (d.tslots || []).find((x) => x.id === k);
@@ -1700,12 +1715,13 @@
     const tplSel = (n, k, fallback) => {
       const t = tslotOf(k), perc = k === 'perc1' || k === 'perc2';
       if (!t || !t.choices.length) return `<span class="c3 mkdd tpl dim"><span>${esc(fallback)}</span><span class="dd">▾</span></span>`;
-      const cur2 = tmixSel[k] || (perc ? 'none' : '');
-      return `<select class="c3 mkdd tpl" data-tslot="${esc(k)}" aria-label="Template for ${esc(n)}"><option value="${perc ? 'none' : ''}" ${cur2 === (perc ? 'none' : '') ? 'selected' : ''}>${perc ? 'None' : "Pack's own"}</option>${t.choices.map((c) => `<option value="${esc(c.ref)}" ${c.ok ? '' : 'disabled'} ${cur2 === c.ref ? 'selected' : ''}>${esc(c.name)}${c.ok ? '' : ' — ' + esc(c.reason)}</option>`).join('')}</select>`;
+      const cur2 = tmixSel[k] || (perc ? 'none' : ''), gp = gParse(cur2);
+      const grooves = grooveSets.length ? `<optgroup label="Grooves from MIDI">${grooveSets.map((g) => `<option value="groove:${esc(g.name)}" ${gp && gp.set === g.name ? 'selected' : ''}>${esc(g.name)} (${g.count} × ${g.bars} bars${g.style ? ' · ' + esc(g.style) : ''})</option>`).join('')}</optgroup>` : '';
+      return `<select class="c3 mkdd tpl" data-tslot="${esc(k)}" aria-label="Template for ${esc(n)}"><option value="${perc ? 'none' : ''}" ${cur2 === (perc ? 'none' : '') ? 'selected' : ''}>${perc ? 'None' : "Pack's own"}</option>${t.choices.map((c) => `<option value="${esc(c.ref)}" ${c.ok ? '' : 'disabled'} ${cur2 === c.ref ? 'selected' : ''}>${esc(c.name)}${c.ok ? '' : ' — ' + esc(c.reason)}</option>`).join('')}${k === 'drum' || perc ? grooves : ''}</select>`;
     };
     const rows = MOCK_SLOTS.map(([n, s, t, c, g]) => {
       const k = ROW_KEY[n];
-      const snd = n in DRUM_SLOTS ? `<select class="c2 mkdd" data-slot="${esc(n)}" aria-label="Sound for ${esc(n)}"><option value="">Empty</option>${drumKits.map((kk, i) => `<option value="${esc(kk.id)}" ${i === DRUM_SLOTS[n] % Math.max(1, drumKits.length) ? 'selected' : ''}>${esc(kk.name)}</option>`).join('')}</select>` : (k && soundSel(n, k)) || `<span class="c2 mkdd dim"><span>${esc(s)}</span><span class="dd">▾</span></span>`;
+      const snd = n in DRUM_SLOTS ? `<select class="c2 mkdd" data-slot="${esc(n)}" aria-label="Sound for ${esc(n)}"><option value="">Empty</option>${drumKits.map((kk, i) => { const gp = gParse(tmixSel[k]); return `<option value="${esc(kk.id)}" ${gp ? (gp.kit === kk.id ? 'selected' : '') : (i === DRUM_SLOTS[n] % Math.max(1, drumKits.length) ? 'selected' : '')}>${esc(kk.name)}</option>`; }).join('')}</select>` : (k && soundSel(n, k)) || `<span class="c2 mkdd dim"><span>${esc(s)}</span><span class="dd">▾</span></span>`;
       const tpl = (k && tplSel(n, k, t)) || `<span class="c3 mkdd tpl dim"><span>${esc(t)}</span><span class="dd">▾</span></span>`;
       return `<div class="mkrow"><span class="c1 ${g === 'm' ? 'mel' : 'rhy'}">${esc(n)}</span>${snd}${tpl}<span class="c5"><button type="button" data-preview="${esc(n)}" title="Listen to the combined result of this slot">Preview</button><button type="button" aria-label="Remove slot" class="x">✕</button></span></div>`;
     }).join('');
@@ -1721,7 +1737,22 @@
       toast('kit', 'work', 'Changing sounds: the music keeps playing where it can; the new sound comes in on the next bar…', 15000);
     }, 500); };
     b.querySelectorAll('select[data-mixslot]').forEach((el) => el.addEventListener('change', () => { if (el.value) mixSel[el.dataset.mixslot] = el.value; else delete mixSel[el.dataset.mixslot]; apply(); }));
-    b.querySelectorAll('select[data-tslot]').forEach((el) => el.addEventListener('change', () => { const k = el.dataset.tslot; if (el.value && !(el.value === '' )) tmixSel[k] = el.value; else delete tmixSel[k]; apply(); }));
+    const kitSelOf = (k) => b.querySelector(`select[data-slot="${Object.keys(ROW_KEY).find((n) => ROW_KEY[n] === k)}"]`);
+    b.querySelectorAll('select[data-tslot]').forEach((el) => el.addEventListener('change', () => {
+      const k = el.dataset.tslot;
+      if (el.value.startsWith('groove:')) { /* a groove set: it plays with the drum kit it was cut for, unless another kit is picked in the Sound menu */
+        const g = grooveSets.find((x) => 'groove:' + x.name === el.value), ks = kitSelOf(k), want = ks && ks.value, kitId = want && drumKits.some((q) => q.id === want) && want === (g && g.kit) ? want : (g && g.kit) || want || '';
+        tmixSel[k] = el.value + (kitId ? '@' + kitId : ''); if (ks && kitId) ks.value = kitId;
+      } else if (el.value && !(el.value === '' )) tmixSel[k] = el.value; else delete tmixSel[k];
+      apply();
+    }));
+    b.querySelectorAll('select[data-slot]').forEach((el) => el.addEventListener('change', () => { /* a drum kit picked for Drum / Perc: it takes over the groove that is chosen, or the first groove set cut for it */
+      const k = ROW_KEY[el.dataset.slot]; if (!k) return; const gp = gParse(tmixSel[k]);
+      if (!el.value) { if (gp) { delete tmixSel[k]; apply(); } return; }
+      const set = gp ? gp.set : (grooveSets.find((x) => x.kit === el.value) || {}).name;
+      if (!set) { toast('kit', 'err', 'No grooves are cut for this kit yet. Open the MIDI browser, press “Cut grooves” on a performance, and save a set with this kit.', 8000); return; }
+      tmixSel[k] = `groove:${set}@${el.value}`; const ts = b.querySelector(`select[data-tslot="${k}"]`); if (ts) ts.value = 'groove:' + set; apply();
+    }));
     b.querySelectorAll('button[data-preview]').forEach((bt) => bt.addEventListener('click', () => { const n = bt.dataset.preview; if (!(n in DRUM_SLOTS)) return; const sel = b.querySelector(`select[data-slot="${n}"]`); previewDrums(drumKits.find((k) => k.id === (sel && sel.value))); }));
   }
   function renderKits() {

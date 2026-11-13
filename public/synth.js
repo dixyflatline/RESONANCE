@@ -1503,6 +1503,25 @@
       }
     },
 
+    groove(ctx, out, verb, m) {
+      // A drum groove cut from a MIDI performance: the set's grooves (hits as [beat, voice, velocity]) laid end to end over the loop, starting at a groove the seed picks, so
+      // "New variation" starts from another one. m.samples: voice name -> [decoded one-shot of the kit's pad for that voice].
+      const G = m.groove || {}, list = G.list || [], smp = m.samples || {};
+      if (!list.length) return;
+      const bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(out); bus.connect(verb.in(0.1));
+      const segBeats = (G.bars || 4) * m.bpb, total = m.L / m.beat, segs = Math.max(1, Math.ceil(total / segBeats - 1e-6));
+      const rnd = mulberry32(hash(`groove:${m.seed ?? ''}:${m.id ?? ''}`)), first = Math.floor(rnd() * list.length);
+      m.tplName = G.name || 'Groove';
+      for (let k = 0; k < segs; k++) {
+        for (const [b, v, vel] of list[(first + k) % list.length]) {
+          const buf = smp[v] && smp[v][0]; if (!buf) continue;
+          const t = (k * segBeats + b) * m.beat; if (t >= m.L - 1e-6) continue;
+          const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf; g.gain.value = Math.pow(Math.max(1, vel) / 127, 1.3) * 0.9;
+          src.connect(g).connect(bus); src.start(t);
+        }
+      }
+    },
+
     pulse(ctx, out, verb, m) {
       // A slow collective heartbeat (lub-dub on beats 1 and 3) + soft shaker.
       // Complexity: layer 0 is the heartbeat's first thump only; layer 1 adds the second thump and the shaker's eighth notes;
@@ -1773,7 +1792,7 @@
     const lush = { voices: true, verb: true, ...(opts.lush || {}) };
     // Lush reverb: Drone, Sub and Pulse get a small, short room (their low end stays clean and tight); everything else shares a big
     // hall with 30 ms pre-delay whose wet signal is high-passed at 150 Hz. Pad and Atmos send more into it.
-    const roomy = lush.verb && (synth === 'drone' || synth === 'sub' || synth === 'pulse' || synth === 'beats');
+    const roomy = lush.verb && (synth === 'drone' || synth === 'sub' || synth === 'pulse' || synth === 'beats' || synth === 'groove');
     const ir = !lush.verb ? makeIR(sampleRate, 6, hash(`ir:${seed}`))
       : roomy ? makeSpaceIR(sampleRate, 3, hash(`ir:${seed}`), { pre: 0.008, rt60: 2.2, hiStart: 7000, hiEnd: 900, hiTau: 0.8, onset: 0.012, taps: 5 })
       : makeSpaceIR(sampleRate, 9, hash(`ir:${seed}`));
@@ -1801,7 +1820,7 @@
     };
     m.rules = { lowSplit: true, followProg: true, upperRub: true, subOctave: true, registerSplit: true, humanize: true, ...(opts.rules || {}) }; m.with = opts.with || null; m.follow = !!opts.follow; /* the kit's note rules, which other stems share the low register, and a Sub that plays the melodic template's chords */
     m.voice = opts.voice || null; m.sample = opts.voiceSample || null; m.tpl = opts.tpl || null; /* the stem's voice (see playEvents), its recorded note, and a forced rhythm template (Pulse / Sub) */
-    m.seed = seed; m.id = id; m.samples = opts.samples || {}; m.pattern = opts.pattern || null; /* beats: the decoded one-shots and the pack's patterns */
+    m.seed = seed; m.id = id; m.samples = opts.samples || {}; m.pattern = opts.pattern || null; m.groove = opts.groove || null; /* beats: the decoded one-shots and the pack's patterns */
     build(ctx, out, verb, m);
 
     const r = await ctx.startRendering();
