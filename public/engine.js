@@ -825,6 +825,7 @@
       settingsPads(fresh);
       const sm = cfg.pack.settings && cfg.pack.settings.micro, m = sm || (cfg.pack.kit && cfg.pack.kit.micro); if (m) applyKitMicro(m);
       toast('kit', 'ok', `✓ ${cfg.pack.kit ? cfg.pack.kit.name : 'Sounds'} is live`);
+      try { if ($('#kitBody') && $('#mkSave')) loadKits(); } catch { /* the panel shows its own error */ } /* the Step II panel follows the kit that just loaded */
     } catch (err) {
       console.error('kit swap failed', err);
       toast('kit', 'err', `Could not load ${cfg.pack.kit ? cfg.pack.kit.name : 'the sounds'}: ${err && err.message || err}. Reload this page (Cmd+Shift+R) and restart the server.`);
@@ -1725,18 +1726,34 @@
       const tpl = (k && tplSel(n, k, t)) || `<span class="c3 mkdd tpl dim"><span>${esc(t)}</span><span class="dd">▾</span></span>`;
       return `<div class="mkrow"><span class="c1 ${g === 'm' ? 'mel' : 'rhy'}">${esc(n)}</span>${snd}${tpl}<span class="c5"><button type="button" data-preview="${esc(n)}" title="Listen to the combined result of this slot">Preview</button><button type="button" aria-label="Remove slot" class="x">✕</button></span></div>`;
     }).join('');
-    b.innerHTML = `<div class="mkkit"><span>Kit: Jazz trio <em>· changed since saved</em></span><span class="dd">▾</span></div>
+    b.innerHTML = `<div class="mkkit" style="gap:8px;flex-wrap:wrap;align-items:center"><span>Kit: <b>${esc((cfg && cfg.pack && cfg.pack.kit && cfg.pack.kit.name) || 'Custom sounds')}</b> <em id="mkDirty" hidden>· changed since saved</em></span>
+        <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select id="mkLoadSel" aria-label="Saved kits" style="max-width:180px"><option value="">Saved kits…</option>${(d.kits || []).map((k) => `<option value="${esc(k.id)}" ${cur.kit === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select><button type="button" id="mkLoad">Load</button><button type="button" id="mkRemove" title="Delete the saved kit chosen on the left">Remove</button>
+        <input id="mkNameIn" type="text" maxlength="60" placeholder="Kit name" value="${esc((cfg && cfg.pack && cfg.pack.kit && cfg.pack.kit.id && cfg.pack.kit.name) || '')}" style="width:140px"><button type="button" id="mkSave">Save as</button></span></div>
       <div class="mkhead"><span class="c1">Slot</span><span class="c2">Sound (any type in any slot)</span><span class="c3">Template</span><span class="c5"></span></div>
       ${rows}
       <div class="mkadd"><button type="button">+ Add slot</button><span>Any sound in any slot, then its template. Changes apply to the music while it plays.</span></div>`;
     let timer = 0;
-    const apply = () => { clearTimeout(timer); timer = setTimeout(() => {
-      const m = {}, t = {}; for (const [k, v] of Object.entries(mixSel)) if (v) m[k] = v; for (const [k, v] of Object.entries(tmixSel)) if (v) t[k] = v;
+    const ensure = () => {
       if (!picks.melodic) { const need = ['chords', 'bass', 'arp', 'bell', 'melodyA', 'melodyB'], full = ((d.roles && d.roles.melodic.sets) || []).find((x) => x.ok && need.every((q) => x.stems.some((st) => st.slot === q))); picks.melodic = full ? full.id : 'melodic-synth'; } /* a set with all five melodic slots, so every row can take a voice */ if (!picks.rhythmic) picks.rhythmic = 'rhythmic-synth'; /* a kit needs a template set for each group: the synth sets when none is chosen */
+    };
+    const dirty = () => { const el = $('#mkDirty'); if (el) el.hidden = false; };
+    const apply = () => { dirty(); clearTimeout(timer); timer = setTimeout(() => {
+      const m = {}, t = {}; for (const [k, v] of Object.entries(mixSel)) if (v) m[k] = v; for (const [k, v] of Object.entries(tmixSel)) if (v) t[k] = v;
+      ensure();
       send({ type: 'kit', kit: picks.kit || null, melodic: picks.melodic, rhythmic: picks.rhythmic, mix: m, tmix: t, hot: true, name: 'Custom sounds' });
       toast('kit', 'work', 'Changing sounds: the music keeps playing where it can; the new sound comes in on the next bar…', 15000);
     }, 500); };
     b.querySelectorAll('select[data-mixslot]').forEach((el) => el.addEventListener('change', () => { if (el.value) mixSel[el.dataset.mixslot] = el.value; else delete mixSel[el.dataset.mixslot]; apply(); }));
+    $('#mkLoad').addEventListener('click', () => { const id = $('#mkLoadSel').value; if (!id) { toast('kit', 'err', 'Pick a saved kit first.'); return; } send({ type: 'kit', id }); toast('kit', 'work', 'Loading the saved kit…', 15000); });
+    $('#mkRemove').addEventListener('click', () => { const id = $('#mkLoadSel').value, k = (d.kits || []).find((x) => x.id === id); if (!k) { toast('kit', 'err', 'Pick a saved kit first.'); return; } if (!confirm(`Delete the saved kit “${k.name}”? The sounds that are playing stay as they are.`)) return; send({ type: 'kitDelete', id }); toast('kit', 'ok', `Removed “${k.name}”`); setTimeout(loadKits, 600); });
+    $('#mkSave').addEventListener('click', () => {
+      const name = $('#mkNameIn').value.trim(); if (!name) { toast('kit', 'err', 'Give the kit a name first.'); return; }
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48), clash = (d.kits || []).find((x) => x.id === slug);
+      if (clash && !confirm(`A kit called “${clash.name}” already exists. Replace it?`)) return;
+      clearTimeout(timer); ensure(); const m = {}, t = {}; for (const [k, v] of Object.entries(mixSel)) if (v) m[k] = v; for (const [k, v] of Object.entries(tmixSel)) if (v) t[k] = v;
+      send({ type: 'kitSave', name, kit: picks.kit || undefined, melodic: picks.melodic, rhythmic: picks.rhythmic, mix: m, tmix: t, micro: microNow() });
+      toast('kit', 'ok', `✓ Saved kit “${name}”`); setTimeout(loadKits, 600);
+    });
     const kitSelOf = (k) => b.querySelector(`select[data-slot="${Object.keys(ROW_KEY).find((n) => ROW_KEY[n] === k)}"]`);
     b.querySelectorAll('select[data-tslot]').forEach((el) => el.addEventListener('change', () => {
       const k = el.dataset.tslot;

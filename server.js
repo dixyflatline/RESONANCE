@@ -758,7 +758,9 @@ function handleInput(msg, source, sender) {
     }
     case 'kitSave': { // save what is live as a kit file (engine / HTTP only)
       if (source === 'client') return;
-      const k = Kits.saveKit(FAV_DIR, { name: msg.name, description: msg.description, kit: activePicks.kit === 'mix' ? undefined : activePicks.kit, mix: activePicks.mix, tmix: activePicks.tmix, melodic: activePicks.melodic, rhythmic: activePicks.rhythmic, micro: msg.micro });
+      const exp = msg.tmix !== undefined || msg.mix !== undefined || msg.melodic !== undefined; /* the kit panel sends exactly what it shows; older callers save what is live */
+      const k = exp ? Kits.saveKit(FAV_DIR, { name: msg.name, description: msg.description, kit: msg.kit && msg.kit !== 'mix' ? String(msg.kit) : undefined, mix: Sound.cleanMix(msg.mix, soundKitList()), tmix: Kits.cleanTmix(msg.tmix), melodic: msg.melodic ? String(msg.melodic) : undefined, rhythmic: msg.rhythmic ? String(msg.rhythmic) : undefined, micro: msg.micro })
+        : Kits.saveKit(FAV_DIR, { name: msg.name, description: msg.description, kit: activePicks.kit === 'mix' ? undefined : activePicks.kit, mix: activePicks.mix, tmix: activePicks.tmix, melodic: activePicks.melodic, rhythmic: activePicks.rhythmic, micro: msg.micro });
       if (k) { log(`${source} saved favorite "${k.name}"`); activeKit = { id: k.id, name: k.name, micro: k.micro }; broadcast({ type: 'config', ...publicConfig() }); }
       return;
     }
