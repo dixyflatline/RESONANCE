@@ -1231,6 +1231,11 @@
     if (songOn || precount) return;
     if (rendering || switching || freshening) { toast('song', 'err', 'Still rendering: try again in a moment.'); return; }
     if (stale) { await freshen(); }
+    if (tonight.ready && !tonight.current && !tonight.busy) { /* Start song with the set list's first song loaded (the engine went on air silent): that song is now the one playing. Its saved instruments come on, and the next song is loaded in the background */
+      const id = tonight.ready; tonight.ready = null; tonight.current = id;
+      if (tonight.heldPlay && tonight.heldPlay.id === id) { fpApplyPlay(tonight.heldPlay.play, (k) => k === 'active'); tonight.heldPlay = null; await sleep(400); } /* (the server answers with what is on) */
+      renderTonight(); preloadNext();
+    }
     const bl = beatLen(), nIn = 2 * (cfg.beatsPerBar || 4) /* a two-bar count-in */; let tStart = ctx.currentTime + 0.2 + nIn * bl;
     if (anyVoice() && tStart > t0) { const u = barLen(); tStart = t0 + Math.ceil((tStart - t0) / u) * u; } /* stems are already sounding (the core synth, or tracks carried over from the last song): bar 1 lands on their grid, so they stay in time. For carried tracks that is the next loop start: the count-in runs on until then. */
     carryUnit = 0;
