@@ -1185,7 +1185,7 @@
           const L = list[Math.floor(rnd() * list.length)]; prev = L; const late = pi++ % 2 === 1; /* every other lick belongs to the busier layers */
           const ref = L.chord === 'IV' ? 5 : L.chord === 'V' ? 7 : 0; /* the lick's own chord root, in steps above its key note */
           let base = (((rootPc - ref) % 12) + 12) % 12; while (base < 62) base += 12; while (base > 74) base -= 12;
-          const bend = (st) => (fam === 'maj' ? (st - ref === 3 ? st + 1 : st - ref === 10 ? st - 1 : st) : fam === 'min' ? (st - ref === 4 ? st - 1 : st) : st);
+          const bend = (st) => { const dd = (((st - ref) % 12) + 12) % 12; /* (every octave: the high notes of the Kansas City licks were left unbent) */ return fam === 'maj' ? (dd === 3 ? st + 1 : dd === 10 ? st - 1 : st) : fam === 'min' ? (dd === 4 ? st - 1 : st) : st; };
           let top = 0; L.notes.forEach((q) => { top = Math.max(top, base + bend(q[2])); }); const drop = top > 80 ? 12 : 0; /* the high Kansas City licks come down an octave */
           const trip = {}; L.notes.forEach((q) => { const f = q[0] - Math.floor(q[0] + 1e-6); if (Math.abs(f - 1 / 3) < 0.03 || Math.abs(f - 2 / 3) < 0.03) trip[Math.floor(q[0] + 1e-6)] = 1; });
           const mine = L.notes.filter((q) => t0 + warp(q[0], trip) * m.beat < tEnd - 0.05);
