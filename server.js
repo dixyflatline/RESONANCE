@@ -184,6 +184,8 @@ function playsSnapshot() {
 const groupOf = (id) => { const st = active.stems.find((s) => s.id === id); return st && (active.groups || []).find((g) => g.id === st.group); };
 const rulesOf = (id) => (groupOf(id) || { rules: null }).rules;
 const groupActive = (g) => active.stems.filter((s) => s.group === g.id && state.active.has(s.id));
+const isBass = (id) => { const st = active.stems.find((s) => s.id === id); return !!st && st.slot === 'bass'; };
+const capActive = (g) => groupActive(g).filter((s) => s.slot !== 'bass'); /* the Bass is the low end under everything: it is shown with the rhythmic instruments and does not use up one of the group's "at most N at once" */
 function clearTimers() { for (const t of decayTimers.values()) clearTimeout(t); decayTimers.clear(); lastChange.clear(); startedAt.clear(); pendingTaps.clear(); }
 function pendingSnapshot() {
   const now = Date.now(), out = {};
@@ -208,7 +210,7 @@ function startFinale(id, why) { // the gong: the end-of-show signal. The engine 
 function switchOn(id, byAudience) {
   if (rulesOf(id) && rulesOf(id).finale) { startFinale(id, byAudience ? 'audience' : 'engine'); return; }
   const g = groupOf(id), gr = g && g.rules; // a group's maxActive holds for every source (engine sidebar, HTTP, phones): the oldest steps aside
-  if (gr && gr.maxActive && gr.onFull !== 'ignore') for (const o of groupActive(g).filter((s) => s.id !== id).sort((x, y) => (startedAt.get(x.id) || 0) - (startedAt.get(y.id) || 0)).slice(0, Math.max(0, groupActive(g).filter((s) => s.id !== id).length - gr.maxActive + 1))) switchOff(o.id, 'replaced');
+  if (gr && gr.maxActive && gr.onFull !== 'ignore' && !isBass(id)) for (const o of capActive(g).filter((s) => s.id !== id).sort((x, y) => (startedAt.get(x.id) || 0) - (startedAt.get(y.id) || 0)).slice(0, Math.max(0, capActive(g).filter((s) => s.id !== id).length - gr.maxActive + 1))) switchOff(o.id, 'replaced');
   state.active.add(id); startedAt.set(id, Date.now());
   const r = rulesOf(id);
   if (byAudience && r && r.decay) {
@@ -239,9 +241,9 @@ function audienceToggle(id, sender) {
     if (taps.size < r.gate.participants) { setTimeout(broadcastState, r.gate.window * 1000 + 50); return true; } // state carries the pending count
     pendingTaps.delete(id);
   }
-  if (r.maxActive && groupActive(g).length >= r.maxActive) {
+  if (r.maxActive && !isBass(id) && capActive(g).length >= r.maxActive) {
     if (r.onFull === 'ignore') { deny(sender, id, `${g.name}: only ${r.maxActive} at once`); return false; }
-    const oldest = groupActive(g).sort((a, b) => (startedAt.get(a.id) || 0) - (startedAt.get(b.id) || 0))[0];
+    const oldest = capActive(g).sort((a, b) => (startedAt.get(a.id) || 0) - (startedAt.get(b.id) || 0))[0];
     if (oldest) switchOff(oldest.id, 'replaced');
   }
   switchOn(id, true); lastChange.set(id, now);
