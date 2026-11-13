@@ -326,7 +326,8 @@ window.addEventListener('error', function (e) {
     $('#strip').innerHTML = swGroups.length ? '<div class="sh"><b>Ambience &amp; ending</b><span>' + caption + '</span></div><div class="swgrid">' + swGroups.map((g) => cfg.stems.filter((s) => (s.group || null) === g.id).map((s) => swHtml(s, g)).join('')).join('') + '</div>' : '';
     $('#strip').querySelectorAll('.sw').forEach(wireSwitch);
     const rhyG = padGroups.find((g) => /rhythm/i.test((g.id || '') + ' ' + (g.name || ''))); /* the Bass is the low end under the rhythm: it is shown there, whichever group it was built in */
-    const gOf = (s) => (s.slot === 'bass' && rhyG ? rhyG.id : (s.group || null));
+    const isBassS = (s) => s.slot === 'bass' || s.tslot === 'bass' || s.synth === 'bass' || /^bass\b/i.test(s.name || '');
+    const gOf = (s) => (isBassS(s) && rhyG ? rhyG.id : (s.group || null));
     $('#grid').innerHTML = padGroups.map((g) => {
       const stems = cfg.stems.filter((s) => gOf(s) === g.id);
       const head = g.id ? `<div class="gh" title="${(g.badges || []).join(' · ')}"><b>${g.name}</b><span>${(g.badges || []).join(' · ')}</span></div>` : '';

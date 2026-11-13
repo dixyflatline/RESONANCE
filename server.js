@@ -184,8 +184,9 @@ function playsSnapshot() {
 const groupOf = (id) => { const st = active.stems.find((s) => s.id === id); return st && (active.groups || []).find((g) => g.id === st.group); };
 const rulesOf = (id) => (groupOf(id) || { rules: null }).rules;
 const groupActive = (g) => active.stems.filter((s) => s.group === g.id && state.active.has(s.id));
-const isBass = (id) => { const st = active.stems.find((s) => s.id === id); return !!st && st.slot === 'bass'; };
-const capActive = (g) => groupActive(g).filter((s) => s.slot !== 'bass'); /* the Bass is the low end under everything: it is shown with the rhythmic instruments and does not use up one of the group's "at most N at once" */
+const bassStem = (st) => !!st && (st.slot === 'bass' || st.tslot === 'bass' || st.synth === 'bass' || /^bass\b/i.test(String(st.name || ''))); /* however the set was built: a slot, a template, the bass synth, or just named Bass */
+const isBass = (id) => bassStem(active.stems.find((s) => s.id === id));
+const capActive = (g) => groupActive(g).filter((s) => !bassStem(s)); /* the Bass is the low end under everything: it is shown with the rhythmic instruments and does not use up one of the group's "at most N at once" */
 function clearTimers() { for (const t of decayTimers.values()) clearTimeout(t); decayTimers.clear(); lastChange.clear(); startedAt.clear(); pendingTaps.clear(); }
 function pendingSnapshot() {
   const now = Date.now(), out = {};
