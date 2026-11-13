@@ -1722,7 +1722,7 @@
     };
     const rows = MOCK_SLOTS.map(([n, s, t, c, g]) => {
       const k = ROW_KEY[n];
-      const snd = n in DRUM_SLOTS ? `<select class="c2 mkdd" data-slot="${esc(n)}" aria-label="Sound for ${esc(n)}"><option value="">Empty</option>${drumKits.map((kk, i) => { const gp = gParse(tmixSel[k]); return `<option value="${esc(kk.id)}" ${gp ? (gp.kit === kk.id ? 'selected' : '') : (i === DRUM_SLOTS[n] % Math.max(1, drumKits.length) ? 'selected' : '')}>${esc(kk.name)}</option>`; }).join('')}</select>` : (k && soundSel(n, k)) || `<span class="c2 mkdd dim"><span>${esc(s)}</span><span class="dd">▾</span></span>`;
+      const snd = n in DRUM_SLOTS ? `<select class="c2 mkdd" data-slot="${esc(n)}" aria-label="Sound for ${esc(n)}"><option value="">${n === 'Drum' ? 'Original drum (built-in)' : 'Original percussion'}</option>${drumKits.map((kk) => { const gp = gParse(tmixSel[k]); return `<option value="${esc(kk.id)}" ${gp && gp.kit === kk.id ? 'selected' : ''}>${esc(kk.name)}</option>`; }).join('')}</select>` : (k && soundSel(n, k)) || `<span class="c2 mkdd dim"><span>${esc(s)}</span><span class="dd">▾</span></span>`;
       const tpl = (k && tplSel(n, k, t)) || `<span class="c3 mkdd tpl dim"><span>${esc(t)}</span><span class="dd">▾</span></span>`;
       return `<div class="mkrow"><span class="c1 ${g === 'm' ? 'mel' : 'rhy'}">${esc(n)}</span>${snd}${tpl}<span class="c5"><button type="button" data-preview="${esc(n)}" title="Listen to the combined result of this slot">Preview</button><button type="button" aria-label="Remove slot" class="x">✕</button></span></div>`;
     }).join('');
@@ -1760,7 +1760,7 @@
       if (el.value.startsWith('groove:')) { /* a groove set: it plays with the drum kit it was cut for, unless another kit is picked in the Sound menu */
         const g = grooveSets.find((x) => 'groove:' + x.name === el.value), ks = kitSelOf(k), want = ks && ks.value, kitId = want && drumKits.some((q) => q.id === want) && want === (g && g.kit) ? want : (g && g.kit) || want || '';
         tmixSel[k] = el.value + (kitId ? '@' + kitId : ''); if (ks && kitId) ks.value = kitId;
-      } else if (el.value && !(el.value === '' )) tmixSel[k] = el.value; else delete tmixSel[k];
+      } else { if (el.value && !(el.value === '' )) tmixSel[k] = el.value; else delete tmixSel[k]; const ks = kitSelOf(k); if (ks) ks.value = ''; } /* a built-in template: the original drum */
       apply();
     }));
     b.querySelectorAll('select[data-slot]').forEach((el) => el.addEventListener('change', () => { /* a drum kit picked for Drum / Perc: it takes over the groove that is chosen, or the first groove set cut for it */
@@ -1770,7 +1770,7 @@
       if (!set) { toast('kit', 'err', 'No grooves are cut for this kit yet. Open the MIDI browser, press “Cut grooves” on a performance, and save a set with this kit.', 8000); return; }
       tmixSel[k] = `groove:${set}@${el.value}`; const ts = b.querySelector(`select[data-tslot="${k}"]`); if (ts) ts.value = 'groove:' + set; apply();
     }));
-    b.querySelectorAll('button[data-preview]').forEach((bt) => bt.addEventListener('click', () => { const n = bt.dataset.preview; if (!(n in DRUM_SLOTS)) return; const sel = b.querySelector(`select[data-slot="${n}"]`); previewDrums(drumKits.find((k) => k.id === (sel && sel.value))); }));
+    b.querySelectorAll('button[data-preview]').forEach((bt) => bt.addEventListener('click', () => { const n = bt.dataset.preview; if (!(n in DRUM_SLOTS)) return; const sel = b.querySelector(`select[data-slot="${n}"]`), kit = drumKits.find((k) => k.id === (sel && sel.value)); if (!kit) { toast('kit', 'ok', 'The original drum is built in: start the music to hear it.', 5000); return; } previewDrums(kit); }));
   }
   function renderKits() {
     const d = kitData, cur = d.current || {}, picks = cur.picks || {};
