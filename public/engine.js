@@ -895,7 +895,7 @@
       const own = kitId === set.kit.id && set.kit.pads && set.kit.pads[v] ? kit.pads.find((p) => p.file === set.kit.pads[v]) : null, pad = own || window.DrumMap.padFor(kit, v);
       if (pad) samples[v] = [await oneShot('/drumkits/' + kit.id + '/' + encodeURIComponent(pad.file))];
     }
-    return { groove: { bars: set.bars, name: set.name, list: set.grooves.map((g) => g.ev) }, samples };
+    return { groove: { bars: set.bars, bpm: set.bpm, name: set.name, list: set.grooves.map((g) => g.ev) }, samples };
   }
   async function loadAll(tempo = cfg.tempo, defs = cfg.stems) {
     rendering = true;

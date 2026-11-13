@@ -1509,13 +1509,16 @@
       const G = m.groove || {}, list = G.list || [], smp = m.samples || {};
       if (!list.length) return;
       const bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(out); bus.connect(verb.in(0.1));
-      const segBeats = (G.bars || 4) * m.bpb, total = m.L / m.beat, segs = Math.max(1, Math.ceil(total / segBeats - 1e-6));
+      /* the grooves were played at about 100 BPM; a slow song (50 BPM) plays them in double time, a fast one in half time: the tempo is matched by a power of two, so the feel stays natural */
+      const songBpm = 60 / m.beat, rate = G.bpm > 0 ? Math.max(0.25, Math.min(4, Math.pow(2, Math.round(Math.log2(G.bpm / songBpm))))) : 1;
+      const segBeats = (G.bars || 4) * m.bpb / rate, total = m.L / m.beat, segs = Math.max(1, Math.ceil(total / segBeats - 1e-6));
+      m.grooveRate = rate;
       const rnd = mulberry32(hash(`groove:${m.seed ?? ''}:${m.id ?? ''}`)), first = Math.floor(rnd() * list.length);
       m.tplName = G.name || 'Groove';
       for (let k = 0; k < segs; k++) {
         for (const [b, v, vel] of list[(first + k) % list.length]) {
           const buf = smp[v] && smp[v][0]; if (!buf) continue;
-          const t = (k * segBeats + b) * m.beat; if (t >= m.L - 1e-6) continue;
+          const t = (k * segBeats + b / rate) * m.beat; if (t >= m.L - 1e-6) continue;
           const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf; g.gain.value = Math.pow(Math.max(1, vel) / 127, 1.3) * 0.9;
           src.connect(g).connect(bus); src.start(t);
         }
