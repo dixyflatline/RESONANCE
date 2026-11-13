@@ -773,7 +773,7 @@
     if (cfg.pack && cfg.pack.id !== curPackId) await switchPack(); // pack changed while we were loading
     else reconcile();
     if (firstSong) { /* the first song of the set list is loaded now: from its saved audio, nothing rendered */
-      try { await fpLoad(firstSong.id); tonight.ready = firstSong.id; renderTonight(); preloadItem(tonight.items[1]); }
+      try { await fpLoad(firstSong.id, { quiet: true }); tonight.ready = firstSong.id; renderTonight(); preloadItem(tonight.items[1]); }
       catch (err) { toast('tonight', 'err', `${firstSong.name} could not be loaded (${err.message}). Rendering the default pack instead.`, 9000); try { setBuffers(await loadAll()); stale = false; t0 = ctx.currentTime + 0.1; reconcile(); } catch {} }
     }
   }
@@ -2094,7 +2094,7 @@
       if (r.micro) applyKitMicro(r.micro);
       stale = false; t0 = opts && opts.carry ? opts.t0 : ctx.currentTime + 0.1; lastBeat = -1; if (runStart !== null) runStart = null;
       buildStemRows(); applyFx(); reconcile(); renderRows(); kitBar(); updateRunInfo();
-      warns.push(...fpApplyPlay(r.play, (k) => k === 'active')); /* the instruments this fingerprint was saved with come on (armed) */
+      if (opts && opts.quiet) tonight.heldPlay = { id, play: r.play }; else warns.push(...fpApplyPlay(r.play, (k) => k === 'active')); /* the instruments this fingerprint was saved with come on (armed); not when the engine has just started: it begins silent, and the core synth is there to be played */
       /* 6. what we can say about it */
       const rebuilt = fp.misses;
       if (!rebuilt && !problems.length) fp.status = { kind: 'proven', text: `Proven: ${[...stems.values()].filter((s) => s.buffer && s.buffer.fromFp).length} stems from the saved audio, nothing rendered`, rebuilt: 0 };
@@ -2233,7 +2233,7 @@
       tonight.current = null;
       loadingCue(); /* the screen answers the click at once; the count-in can only begin when the song is loaded */
       try {
-        if (tonight.ready === it.id) { tonight.ready = null; } /* it was loaded when the engine went on air: nothing to load */
+        if (tonight.ready === it.id) { tonight.ready = null; if (tonight.heldPlay && tonight.heldPlay.id === it.id) { fpApplyPlay(tonight.heldPlay.play, (k) => k === 'active'); tonight.heldPlay = null; } } /* (its instruments were held back when the engine went on air: they come on now) */ /* it was loaded when the engine went on air: nothing to load */
         else { tonight.ready = null; await fpLoad(it.id, carry.size ? { carry: true, t0: carryT0 } : undefined); }
         carryUnit = 0; for (const cid of carry) { const cs = stems.get(cid); if (cs && !cs.def.file && cs.buffer) carryUnit = Math.max(carryUnit, loopLen(cs)); }
         armNames(armed);
