@@ -67,7 +67,7 @@
   .sw:not(.gong) .swl { grid-area:n; } .sw:not(.gong) .trk { grid-area:t; } .sw:not(.gong) .sws { grid-area:s; } .sw:not(.gong) .pips { display:none; }
   .sw .trk { flex:none; width:38px; height:22px; border-radius:11px; border:1px solid #3a4468; background:#161b2c; position:relative; transition:background .25s, border-color .25s; z-index:1; }
   .sw .trk i { position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#7d86a5; transition:transform .2s, background .25s; }
-  .sw .swl { flex:1; min-width:0; z-index:1; line-height:1.2; } .sw .swl b { display:block; font-size:14px; font-weight:600; color:#c9cfe4; } .sw .swl small { display:block; font-size:10.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sw .swl { flex:1; min-width:0; z-index:1; line-height:1.2; } .sw .swl b { display:block; font-size:14px; font-weight:600; color:#c9cfe4; } .sw .swl small { display:block; font-size:10.5px; line-height:1.25; color:var(--muted); }
   .sw .pips { display:flex; gap:4px; z-index:1; } .sw .pips u { width:7px; height:7px; border-radius:50%; border:1px solid #4a5478; background:transparent; } .sw .pips u.f { background:var(--c); border-color:var(--c); }
   .sw .sws { flex:none; min-width:3.2em; text-align:right; font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); z-index:1; font-variant-numeric:tabular-nums; }
   .sw[aria-checked=true] { border-color:color-mix(in srgb, var(--c) 70%, transparent); background:color-mix(in srgb, var(--c) 14%, #0d1019); }
@@ -300,7 +300,7 @@ window.addEventListener('error', function (e) {
       sendMsg({ type: 'toggle', stem: id });
       el.querySelector('.sws').textContent = 'Sent…'; clearTimeout(tapTimer); tapTimer = setTimeout(render, 1500); /* the real state corrects it a moment later */
     };
-    const cancel = (early) => { clearTimeout(timer); timer = 0; el.classList.remove('holding'); if (early && down) toast('Keep holding the switch to vote for the gong'); down = false; };
+    const cancel = (early) => { clearTimeout(timer); timer = 0; el.classList.remove('holding'); if (early && down) toast('Hold the switch down, together with the others, to ring the gong'); down = false; };
     const start = () => { if (down || state.finale) return; down = true; if (!fin) { down = false; fire(); return; } el.classList.add('holding'); if (navigator.vibrate) navigator.vibrate(10); timer = setTimeout(() => { timer = 0; el.classList.remove('holding'); down = false; fire(); }, 1000); };
     el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); start(); });
     el.addEventListener('pointerup', () => cancel(true)); el.addEventListener('pointercancel', () => cancel(false)); el.addEventListener('pointerleave', () => cancel(true));
@@ -316,9 +316,10 @@ window.addEventListener('error', function (e) {
       </div>`;
     const voteG = (g) => !!(g.rules && (g.rules.gate || g.rules.finale)); /* the nature sounds and the gong are switches, in their own strip */
     const padGroups = groups.filter((g) => !voteG(g)), swGroups = groups.filter(voteG);
+    const friends = (n) => (n === 2 ? 'a partner' : n === 3 ? 'two friends' : `${n - 1} friends`);
     const swHtml = (s, g) => { const r = g.rules || {}, n = r.gate ? r.gate.participants : 1, fin = !!r.finale;
       return `<div class="sw ${fin ? 'gong' : ''}" role="switch" aria-checked="false" tabindex="0" data-id="${s.id}" data-need="${n}" data-fin="${fin ? 1 : 0}" style="--c:${s.color || '#888'}"><span class="hold"></span><span class="trk"><i></i></span>
-        <span class="swl"><b>${s.name}</b><small>${fin ? `Ends the show · needs ${n} ${n === 1 ? 'person' : 'people'} · hold to vote` : n > 1 ? `needs ${n} people` : 'turn it on'}</small></span>
+        <span class="swl"><b>${s.name}</b><small>${fin ? (n > 1 ? `Ends the show. Find ${friends(n)} and hold it down together` : 'Ends the show. Hold to vote') : n > 1 ? `Find ${friends(n)}, press together` : 'Turn it on'}</small></span>
         <span class="pips">${n > 1 ? Array.from({ length: n }, () => '<u></u>').join('') : ''}</span><span class="sws">Off</span></div>`; };
     $('#strip').innerHTML = swGroups.length ? '<div class="sh"><b>Ambience &amp; ending</b><span>Switches to turn on, not to play with</span></div><div class="swgrid">' + swGroups.map((g) => cfg.stems.filter((s) => (s.group || null) === g.id).map((s) => swHtml(s, g)).join('')).join('') + '</div>' : '';
     $('#strip').querySelectorAll('.sw').forEach(wireSwitch);
