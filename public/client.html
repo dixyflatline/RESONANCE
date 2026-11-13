@@ -322,13 +322,15 @@ window.addEventListener('error', function (e) {
     const caption = need.length ? `These need ${need.map((x) => word[x] || x).join(' or ')} collaborator${need[need.length - 1] > 1 ? 's' : ''} to take effect` : 'Switches: turn them on when you want them';
     $('#strip').innerHTML = swGroups.length ? '<div class="sh"><b>Ambience &amp; ending</b><span>' + caption + '</span></div><div class="swgrid">' + swGroups.map((g) => cfg.stems.filter((s) => (s.group || null) === g.id).map((s) => swHtml(s, g)).join('')).join('') + '</div>' : '';
     $('#strip').querySelectorAll('.sw').forEach(wireSwitch);
+    const rhyG = padGroups.find((g) => /rhythm/i.test((g.id || '') + ' ' + (g.name || ''))); /* the Bass is the low end under the rhythm: it is shown there, whichever group it was built in */
+    const gOf = (s) => (s.slot === 'bass' && rhyG ? rhyG.id : (s.group || null));
     $('#grid').innerHTML = padGroups.map((g) => {
-      const stems = cfg.stems.filter((s) => (s.group || null) === g.id);
+      const stems = cfg.stems.filter((s) => gOf(s) === g.id);
       const head = g.id ? `<div class="gh" title="${(g.badges || []).join(' · ')}"><b>${g.name}</b><span>${(g.badges || []).join(' · ')}</span></div>` : '';
       return `<section class="grp" data-g="${g.id || ''}" style="flex-grow:${Math.max(1, Math.ceil(stems.length / 2))}">${head}<div class="gg">${stems.map(padHtml).join('')}</div></section>`;
     }).join('');
     for (const g of padGroups) if (g.id && g.rules && g.rules.toggle === false)
-      cfg.stems.filter((s) => s.group === g.id).forEach((s) => document.querySelector(`.pad[data-id="${s.id}"]`).classList.add('locked'));
+      cfg.stems.filter((s) => gOf(s) === g.id).forEach((s) => document.querySelector(`.pad[data-id="${s.id}"]`).classList.add('locked'));
     $('#grid').querySelectorAll('.pad').forEach((b) => {
       const id = Number(b.dataset.id);
       wirePad(b, id, cfg.stems.find((s) => s.id === id));
