@@ -48,6 +48,13 @@
   let curPackId = null;    // pack the stems/buffers on this page were built for
   let switching = false;   // true while a pack switch is fading out / loading
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  /* No pop-up windows: a browser dialog freezes the page, and the sound with it. The first click arms the button (it says what a second click does), a second click within 4 s goes ahead. */
+  function twoStep(btn, label) {
+    if (btn.dataset.armed) { clearTimeout(Number(btn.dataset.armed)); delete btn.dataset.armed; btn.textContent = btn.dataset.was; btn.classList.remove('armed'); return true; }
+    btn.dataset.was = btn.textContent; btn.textContent = label; btn.classList.add('armed');
+    btn.dataset.armed = String(setTimeout(() => { delete btn.dataset.armed; btn.textContent = btn.dataset.was; btn.classList.remove('armed'); }, 4000));
+    return false;
+  }
   const engineKey = new URLSearchParams(location.search).get('key') || '';
   for (const [id, href] of [['#toolMidi', '/midi'], ['#toolSf2', '/sf2']]) { const a = document.querySelector(id); if (a) a.href = href + (engineKey ? '?key=' + encodeURIComponent(engineKey) : ''); } /* the tool pages read the key from their own address */
   { const sb = document.querySelector('#toolSamples'); if (sb) sb.href = '/listening-sheet' + (engineKey ? '?key=' + encodeURIComponent(engineKey) : ''); }
@@ -417,7 +424,7 @@
   $('#slEdNew').addEventListener('click', () => { const n = (prompt('Name for the new set list (letters, digits and dashes):') || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48); if (!n) return; slEd.name = n; slEd.items = []; const sel = $('#slEdSel'); if (![...sel.options].some((o) => o.value === n)) sel.insertAdjacentHTML('beforeend', `<option value="${n}">${n} (new)</option>`); sel.value = n; slEdRender(); });
   $('#slEdDel').addEventListener('click', async () => {
     const n = slEd.name; if (!n) return;
-    if (!confirm(`Delete set list "${n}"? The songs (fingerprints) are kept.`)) return;
+    if (!twoStep($('#slEdDel'), 'Really delete?')) return;
     try { await fpFetchJson(`/api/setlists/${n}`, { method: 'DELETE' }); } catch (e) { if (!/not found|404/i.test(e.message)) { toast('tonight', 'err', `Could not delete: ${e.message}. Restart the server if it is an old one.`, 8000); return; } }
     slEd.name = ''; slEd.items = []; const wasTonight = tonight.name === n; if (wasTonight) tonight.name = '';
     await slEdLoadList();
@@ -1752,11 +1759,11 @@
     }, 500); };
     b.querySelectorAll('select[data-mixslot]').forEach((el) => el.addEventListener('change', () => { if (el.value) mixSel[el.dataset.mixslot] = el.value; else delete mixSel[el.dataset.mixslot]; apply(); }));
     $('#mkLoad').addEventListener('click', () => { const id = $('#mkLoadSel').value; if (!id) { toast('kit', 'err', 'Pick a saved kit first.'); return; } send({ type: 'kit', id }); toast('kit', 'work', 'Loading the saved kit…', 15000); });
-    $('#mkRemove').addEventListener('click', () => { const id = $('#mkLoadSel').value, k = (d.kits || []).find((x) => x.id === id); if (!k) { toast('kit', 'err', 'Pick a saved kit first.'); return; } if (!confirm(`Delete the saved kit “${k.name}”? The sounds that are playing stay as they are.`)) return; send({ type: 'kitDelete', id }); toast('kit', 'ok', `Removed “${k.name}”`); setTimeout(loadKits, 600); });
+    $('#mkRemove').addEventListener('click', () => { const id = $('#mkLoadSel').value, k = (d.kits || []).find((x) => x.id === id); if (!k) { toast('kit', 'err', 'Pick a saved kit first.'); return; } if (!twoStep($('#mkRemove'), 'Really delete?')) return; send({ type: 'kitDelete', id }); toast('kit', 'ok', `Removed “${k.name}”`); setTimeout(loadKits, 600); });
     $('#mkSave').addEventListener('click', () => {
       const name = $('#mkNameIn').value.trim(); if (!name) { toast('kit', 'err', 'Give the kit a name first.'); return; }
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48), clash = (d.kits || []).find((x) => x.id === slug);
-      if (clash && !confirm(`A kit called “${clash.name}” already exists. Replace it?`)) return;
+      if (clash && !twoStep($('#mkSave'), 'Replace “' + clash.name + '”? Click again')) return;
       clearTimeout(timer); ensure(); const m = {}, t = {}; for (const [k, v] of Object.entries(mixSel)) if (v) m[k] = v; for (const [k, v] of Object.entries(tmixSel)) if (v) t[k] = v;
       send({ type: 'kitSave', name, kit: picks.kit || undefined, melodic: picks.melodic, rhythmic: picks.rhythmic, mix: m, tmix: t, micro: microNow() });
       toast('kit', 'ok', `✓ Saved kit “${name}”`); setTimeout(loadKits, 600);
@@ -2140,7 +2147,7 @@
     $('#fpSaveBtn').onclick = async () => { const n = $('#fpName').value.trim(); if (!n) { $('#fpName').focus(); return; } $('#fpSaveBtn').disabled = true; try { await fpSave({ name: n, mood: $('#fpMood').value.trim(), asNew: true }); } catch (e) { toast('fp', 'err', `Could not save: ${e.message}`); } fpSheet(); };
     const rp = $('#fpReproveBtn'); if (rp) rp.onclick = async () => { rp.disabled = true; try { await fpSave({ name: a.name, mood: a.mood, reprove: true }); } catch (e) { toast('fp', 'err', `Could not accept: ${e.message}`); } fpSheet(); };
     for (const b of body.querySelectorAll('[data-del]')) b.onclick = async () => {
-      if (!confirm(`Remove the fingerprint "${b.dataset.name}"?\n\nIts recipe and its saved audio are deleted. A recipe that was committed to git can be brought back with git; the audio can not.`)) return;
+      if (!twoStep(b, 'Really remove? Audio is deleted')) return;
       b.disabled = true;
       try { await fpFetchJson(`/api/fingerprints/${b.dataset.del}`, { method: 'DELETE' }); if (fp.active && fp.active.id === b.dataset.del) { fp.active = null; fp.status = null; fp.cache = new Map(); fpBar(); } toast('fp', 'ok', `✓ Removed ${b.dataset.name}`); }
       catch (err) { toast('fp', 'err', `Could not remove: ${err.message}`); }
