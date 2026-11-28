@@ -1,7 +1,8 @@
 {
   "name": "Default kit",
-  "description": "Every instrument is there to play: Chords, Bass, Arp, Bell and two Melodies (the Melody long template) with the Pulse, Sub and Drum synths. Start here, then change what you like.",
+  "description": "Every instrument is there to play: Chords, Bass, Arp, Bell and two Melodies (the Melody long template), and Pulse with the Darbuka and Congas & Bongos as Perc 1 and Perc 2. Start here, then change what you like.",
   "melodic": "melody-long",
   "rhythmic": "rhythmic-synth",
+  "tmix": { "perc1": "world-percussion:0", "perc2": "world-percussion:1" },
   "order": 0
 }
