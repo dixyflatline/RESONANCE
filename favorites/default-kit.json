@@ -1,0 +1,7 @@
+{
+  "name": "Default kit",
+  "description": "Every instrument is there to play: Chords, Bass, Arp, Bell and two Melodies (the Melody long template) with the Pulse, Sub and Drum synths. Start here, then change what you like.",
+  "melodic": "melody-long",
+  "rhythmic": "rhythmic-synth",
+  "order": 0
+}
