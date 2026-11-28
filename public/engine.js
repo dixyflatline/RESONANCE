@@ -1093,11 +1093,10 @@
   }
   function startFinale() {
     if (finale || !started || !ctx) return;
-    const bl = barLen(), tBreath = nextBoundary(bl), t = tBreath + bl, voices = [], extra = [];
+    const bl = barLen(), t = nextBoundary(bl) + bl, voices = [], extra = [];
     const gong = [...stems.values()].find((s) => s.def.finale && s.buffer);
     const g0 = master.gain.value;
-    /* a breath: the whole mix dips for the bar before the first strike, and the gong lands into that space */
-    master.gain.setTargetAtTime(g0 * 0.6, tBreath, 0.4); master.gain.setTargetAtTime(g0, t - 0.08, 0.12);
+    /* (no dip in the mix before the first strike: the music plays on at full level until the stages fade it out) */
     let tStrike3 = t;
     if (gong) {
       const conv = ctx.createConvolver(); conv.buffer = darkIR(); const send = ctx.createGain(), ret = ctx.createGain(); send.gain.value = 0.55; ret.gain.value = 0.7;
