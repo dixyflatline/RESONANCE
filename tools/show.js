@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const cleanup = require('./cleanup');
 
 const args = process.argv.slice(2);
 const flag = (n) => args.includes('--' + n);
@@ -36,12 +37,12 @@ if (useTunnel) {
 
 const kids = [];
 let stopping = false;
-function stopAll(code) { if (stopping) return; stopping = true; say('Stopping the show…'); for (const k of kids) { try { k.kill('SIGTERM'); } catch { /* gone */ } } setTimeout(() => process.exit(code || 0), 800); }
+function stopAll(code) { if (stopping) return; stopping = true; say('Stopping the show…'); for (const k of kids) { try { k.kill('SIGTERM'); } catch { /* gone */ } } try { cleanup.onStop({ port: PORT, kids, tunnel: useTunnel ? TUNNEL : '' }); } catch (e) { console.error('[cleanup] ' + e.message); } process.exit(code || 0); } /* the children are stopped for good (the server, the tunnel), the port is checked and temp files removed */
 process.on('SIGINT', () => stopAll(0)); process.on('SIGTERM', () => stopAll(0));
 
 function run(label, cmd, cmdArgs, env, onLine, quiet) {
   const p = spawn(cmd, cmdArgs, { cwd: ROOT, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
-  const feed = (d) => { for (const line of String(d).split(/\r?\n/)) { if (!line.trim()) continue; if (flag('verbose') || !quiet || /error|warn|fail|public mode|gate|audience|locked|refused|rejected|engine (connected|disconnected)|restart|exit|crash|key/i.test(line)) console.log(`[${label}] ${line}`); if (onLine) onLine(line); } };
+  const feed = (d) => { for (const line of String(d).split(/\r?\n/)) { if (!line.trim()) continue; if (flag('verbose') || !quiet || /error|warn|fail|cleanup|not available|in use|public mode|gate|audience|locked|refused|rejected|engine (connected|disconnected)|restart|exit|crash|key/i.test(line)) console.log(`[${label}] ${line}`); if (onLine) onLine(line); } };
   p.stdout.on('data', feed); p.stderr.on('data', feed);
   p.on('exit', (c) => { if (!stopping) { console.error(`\n[${label}] stopped (${c}). Stopping everything.\n`); stopAll(1); } });
   kids.push(p); return p;
@@ -62,6 +63,7 @@ function openPage(url) {
 async function waitFor(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await fn()) return true; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 400)); } return false; }
 
 (async () => {
+  try { cleanup.sweepTemp(); cleanup.sweepTunnel(useTunnel ? TUNNEL : ''); } catch { /* the server's own start-up cleanup follows */ }
   say(`Starting the server (public mode, ${PUBLIC_URL})…`);
   run('server', process.execPath, [path.join('tools', 'run.js')], { ENGINE_KEY: KEY, PUBLIC_URL, PORT: String(PORT) }, null, true);
   const up = await waitFor(async () => (await fetch(`http://127.0.0.1:${PORT}/api/status`, { headers: { 'x-engine-key': KEY } })).ok, 20000);
